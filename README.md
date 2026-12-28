@@ -4,14 +4,14 @@ Upload a photo of a wall, and SheetWise tells you how many panel sheets (PVC or 
 
 ## How it works
 
-1. **Photo (`vision/`)**: the user taps the 4 corners of the wall. AI finds the doors, windows, ACs and switchboards, and the user corrects and confirms the sizes.
+1. **Photo (`vision/`)**: the user taps the 4 corners of the wall. AI finds the doors, windows, ACs, switchboards, shelves and ceiling beams, looks a second time for anything it missed, and the user corrects and confirms the sizes.
 2. **Rules (`rag/`)**: the Rules agent searches real installation guides and shows the source of every rule.
 3. **Cutting plan (`engine/`)**: the Planner agent tries many ways to cut the sheets. A separate checker rejects any wrong plan.
 4. **Result (`output/`)**: drawings to scale, a cut list, steps in English and Urdu, and a PDF. The cutting map lights up each piece on the wall and on its sheet. The Guide agent answers typed or spoken questions about the plan, the steps and the installation guides.
 
 The AI never calculates a cut. Python does all the arithmetic, and an AI answer is hidden if its numbers do not match the plan.
 
-The look of the app is in `ui/`: colours and layout in `style.css`, drawings in `drawings.py`.
+The look of the app is in `ui/`: colours and layout in `style.css`, drawings in `drawings.py`, and all Urdu text in `lang.py`. The whole interface works in English and Urdu.
 
 ## Run it
 

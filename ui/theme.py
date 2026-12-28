@@ -7,6 +7,7 @@ from pathlib import Path
 import streamlit as st
 
 from .drawings import opening_show, show
+from .lang import change_language, t, urdu
 
 STEPS = [("wall", "Wall and sheet"), ("openings", "Openings"), ("plan", "Cutting plan")]
 LOGO = ('<svg viewBox="0 0 34 34" aria-hidden="true"><rect x="2" y="2" width="30" height="30" rx="3" fill="#FFC928"/>'
@@ -20,17 +21,29 @@ def apply_style() -> None:
     st.html(f"<style>{Path(__file__).with_name('style.css').read_text(encoding='utf-8')}</style>")
 
 
-def header(on_sample) -> None:
+def header() -> None:
+    if urdu():
+        st.html('<span class="sw-rtl" lang="ur"></span>')      # turns the page right-to-left in style.css
     with st.container(key="top"):
-        show(f'<div class="sw-brand">{LOGO}SheetWise</div>')
+        brand, choice = st.columns([3, 1], vertical_alignment="center")
+        with brand:
+            show(f'<div class="sw-brand">{LOGO}SheetWise</div>')
+        with choice.container(key="lang_box"):
+            st.radio("Language / زبان", ["en", "ur"], format_func={"en": "English", "ur": "اردو"}.get, horizontal=True,
+                     key="lang", label_visibility="collapsed", on_change=change_language)
         text, picture = st.columns([1, 1.12], gap="large", vertical_alignment="center")
         with text:
-            st.html('<div class="sw-hero"><h1>Know how many wall sheets to buy, and exactly where to cut them</h1>'
-                    "<p>Take a photo of your wall. SheetWise plans around the doors and windows, so less sheet "
-                    "goes to waste.</p></div>")
-            st.button("Try a sample wall", on_click=on_sample, key="sample")
+            st.html(f'<div class="sw-hero"><h1>{t("Know how many wall sheets to buy, and exactly where to cut them")}</h1>'
+                    f'<p>{t("Take a photo of your wall. SheetWise plans around the doors and windows, so less sheet goes to waste.")}'
+                    "</p></div>")
+            show(f'<a class="sw-start" href="#wall" target="_self">{t("Start with my wall")}</a>')
         with picture:
             show(opening_show())
+
+
+def ready() -> None:
+    """Tell the opening screen that the page is loaded."""
+    st.html('<span class="sw-ready"></span>')
 
 
 def tape(place, done: int) -> None:
@@ -42,14 +55,14 @@ def tape(place, done: int) -> None:
     for i, (anchor, name) in enumerate(STEPS):
         state = ' class="on"' if i <= done else ""
         current = ' aria-current="step"' if i == min(done, 2) else ""
-        items += f'<li{state}><a href="#{anchor}"{current}>{TICK if i < done else ""}{name}</a></li>'
-    show(f'<nav class="sw-tape" aria-label="Progress"><div class="blade" style="--from:{width(before)};'
-               f'--to:{width(done)}"></div><ol>{items}</ol></nav>', place)
+        items += f'<li{state}><a href="#{anchor}" target="_self"{current}>{TICK if i < done else ""}{t(name)}</a></li>'
+    show(f'<nav class="sw-tape" aria-label="{t("Progress")}"><div class="blade" style="--from:{width(before)};'
+         f'--to:{width(done)}"></div><ol>{items}</ol></nav>', place)
 
 
 def section(number: int, title: str, lead: str = "") -> None:
-    st.html(f'<div id="{STEPS[number - 1][0]}" class="sw-head"><span class="n">{number}</span><h2>{escape(title)}</h2></div>'
-            + (f'<p class="sw-lead">{escape(lead)}</p>' if lead else ""))
+    st.html(f'<div id="{STEPS[number - 1][0]}" class="sw-head"><span class="n">{number}</span><h2>{escape(t(title))}</h2></div>'
+            + (f'<p class="sw-lead">{escape(t(lead))}</p>' if lead else ""))
 
 
 def scroll_to(anchor: str) -> None:
@@ -60,8 +73,10 @@ def scroll_to(anchor: str) -> None:
 
 
 def footer() -> None:
+    checks = "".join(f"<li>{t(text)}</li>" for text in (
+        "Measure every opening again with a tape. Sizes from a photo are estimates.",
+        "Switch off the power before you work near a switchboard.",
+        "Keep the leftover pieces. They can cover small gaps on the next wall."))
     show(f'<footer class="sw-foot"><div><div class="sw-brand">{LOGO}SheetWise</div>'
-            "<p>Sizes from a photo are estimates. Measure every opening with a tape before you cut, and switch off the "
-            "power before you work near a switchboard.</p></div>"
-            "<dl><dt>Wall photo</dt><dd>Shayan</dd><dt>Material rules</dt><dd>Haleema Sadia</dd>"
-            "<dt>Cutting engine</dt><dd>Qasim</dd><dt>Drawings and PDF</dt><dd>Kashaf ul Eman</dd></dl></footer>")
+         f'<p>{t("Exact cutting plans for PVC and WPC wall sheets.")}</p></div>'
+         f'<div><p class="sw-foot-title">{t("Before you cut")}</p><ul>{checks}</ul></div></footer>')

@@ -93,7 +93,7 @@ def test_ai_boxes_become_inches(monkeypatch, wrap):
     found = vision.agent.detect_openings(Image.new("RGB", (100, 80)), WALL)
     door = found["openings"][0]
     assert (door["x"], door["y"], door["width"], door["height"]) == (0, 0, 36, 84)
-    assert found["questions"] == ["Is the box near the top center really a rack?"]
+    assert found["questions"] == ["Is the box near the top center really a rack or shelf?"]
 
 
 def test_rules_have_sources_and_no_decking():
@@ -205,7 +205,7 @@ def test_spoken_urdu_is_not_written_in_hindi_script(monkeypatch):
 
 def test_rules_are_remembered(monkeypatch):
     calls = []
-    monkeypatch.setattr(rag.agent, "ask_llm", lambda p: calls.append(1) or '{"rules": [], "clearances": {}}')
+    monkeypatch.setattr(rag.agent, "ask_llm", lambda p, prefer="": calls.append(1) or '{"rules": [], "clearances": {}}')
     first = rag.agent.get_rules("PVC", ["door"])
     assert rag.agent.get_rules("PVC", ["door"]) == first and len(calls) == 1
 
@@ -255,10 +255,81 @@ def test_screen_drawings_match_the_plan():
         assert name not in sheets[2 - piece["sheet_no"]]
 
 
-def test_sample_button_makes_the_plan_in_one_click():
+def test_whole_app_in_both_languages():
+    import re
+    import pandas as pd
     from streamlit.testing.v1 import AppTest
-    app = AppTest.from_file("../app.py", default_timeout=90).run()
-    app.button(key="sample").click().run()
+    app = AppTest.from_file("../app.py", default_timeout=90)
+    app.session_state["typed_rows"] = pd.DataFrame([{k: o[k] for k in ("type", "x", "y", "width", "height")} for o in OPENINGS])
+    app.session_state["how"] = "Type the sizes"
+    app.run()
+    app.selectbox(key="blade").set_value("0.0625 in (thin blade)").run()
+    app.button(key="make_plan").click().run()
     assert not app.exception
-    assert app.session_state["result"]["plan"]["best"]["sheets_needed"] == 2
+    assert app.session_state["result"]["plan"]["best"]["sheets_needed"] == 2 and app.session_state["tape_done"] == 3
+
+    # The switch keeps the choices, the openings and the plan, and leaves no English label behind.
+    app.radio(key="lang").set_value("ur").run()
+    assert not app.exception
     assert app.session_state["tape_done"] == 3
+    assert app.session_state["how_ur"] == "Type the sizes" and app.session_state["ask_language_ur"] == "اردو"
+    assert app.session_state["blade_ur"] == "0.0625 in (thin blade)"
+    arabic = re.compile(r"[\u0600-\u06ff]")
+    widgets = [*app.button, *app.selectbox, *app.number_input, *app.checkbox, *app.tabs, *app.expander]
+    assert len(widgets) > 10 and not [w.label for w in widgets if not arabic.search(w.label)]
+
+
+def test_every_text_is_translated():
+    """Finds t("...") texts in the code that have no Urdu, and wrong {names} in the Urdu."""
+    import ast
+    import string
+    from pathlib import Path
+    from ui.lang import URDU
+    names = lambda text: sorted({n for _, n, _, _ in string.Formatter().parse(text) if n})
+    for english, urdu in URDU.items():
+        assert names(english) == names(urdu), english
+    missing = []
+    for path in ("app.py", "ui/theme.py", "ui/drawings.py", "vision/ui.py", "output/ui.py", "rag/ui.py"):
+        for node in ast.walk(ast.parse(Path(path).read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "t" and node.args:
+                if isinstance(node.args[0], ast.Constant) and node.args[0].value not in URDU:
+                    missing.append(node.args[0].value)
+    assert not missing
+
+
+def test_notes_from_the_engine_have_urdu(monkeypatch):
+    import ui.lang
+    monkeypatch.setattr(ui.lang, "urdu", lambda: True)
+    plans = [solve(WALL, [{"type": "ac", "x": -5, "y": 90, "width": 30, "height": 20}, {"type": "rack", "x": 900, "y": 0, "width": 5, "height": 5}], SHEET),
+             solve({"width": 48, "height": 48}, [{"type": "door", "x": 0, "y": 0, "width": 48, "height": 48}], SHEET), solve({"width": 48, "height": 96}, [], SHEET)]
+    notes = [n for p in plans for n in p["notes"]] + rag.agent.get_rules("PVC", ["switchboard", "ac"])["warnings"]
+    notes += ["Is the box near the top left really a beam or ceiling design?"]
+    assert len(notes) >= 7
+    assert not [n for n in notes if ui.lang.message(n) == n]
+
+
+def test_second_look_finds_missed_beams(monkeypatch):
+    window = {"type": "window", "confidence": 0.9, "box_2d": [250, 200, 700, 530]}
+    glass = {"type": "window", "confidence": 0.9, "box_2d": [300, 250, 600, 400]}
+    beams = [{"type": "beam", "confidence": 0.9, "box_2d": [0, x, 100, x + 80]} for x in (30, 400, 800)]
+    replies = [json.dumps([window, glass]), json.dumps(beams + [window])]
+    monkeypatch.setattr(vision.agent, "ask_llm", lambda *a: replies.pop(0))
+    found = vision.agent.detect_openings(Image.new("RGB", (100, 80)), WALL)["openings"]
+    assert [o["type"] for o in found] == ["window", "beam", "beam", "beam"]
+
+
+def test_beams_become_one_strip():
+    import pandas as pd
+    from vision.ui import beams_joined
+    rows = pd.DataFrame([{"type": "door", "x": 0, "y": 0, "width": 36, "height": 84},
+                         {"type": "beam", "x": 5, "y": 87, "width": 9, "height": 9}, {"type": "beam", "x": 80, "y": 86, "width": 9, "height": 10}])
+    joined = beams_joined(rows, 120, 96)
+    assert joined.iloc[-1].tolist() == ["beam", 0, 86, 120, 10] and len(joined) == 2
+    assert beams_joined(rows.iloc[:2], 120, 96) is None
+
+
+def test_rules_in_urdu_keep_their_numbers(monkeypatch):
+    rag.agent._IN_URDU.clear()
+    rules = [{"text": "Leave a 3 mm gap.", "source": "S"}, {"text": "Use 5 screws.", "source": "S"}]
+    monkeypatch.setattr(rag.agent, "ask_llm", lambda p, prefer="": '["3 mm کا فاصلہ رکھیں۔", "6 پیچ لگائیں۔"]')
+    assert [r["text"] for r in rag.agent.rules_in_urdu(rules)] == ["3 mm کا فاصلہ رکھیں۔", "Use 5 screws."]

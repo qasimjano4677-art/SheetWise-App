@@ -20,7 +20,7 @@ UNIT = 10000                 # whole-number units in one inch
 NARROW = 2 * UNIT            # strips thinner than 2 inches are hard to cut and fix
 MIN_SPLIT = 4 * UNIT         # never create a smaller piece when splitting to save a sheet
 TIME_LIMIT = 4.0             # safety stop, in seconds
-OPENING_TYPES = ("door", "window", "ac", "switchboard", "rack", "other")
+OPENING_TYPES = ("door", "window", "ac", "switchboard", "rack", "beam", "other")
 CHECK_GAP_TYPES = {"ac": "AC", "switchboard": "switchboard"}
 
 # name -> (groups of wall splits it may use, what it cares about most)

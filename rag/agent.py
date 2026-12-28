@@ -6,8 +6,9 @@ import re
 from core.units import decimals
 from .search import _terms, notes_version, search
 from .llm import ask_llm
+from core.llm import has_hindi_script
 
-OPENING_TYPES = ["door", "window", "ac", "switchboard", "rack", "other"]
+OPENING_TYPES = ["door", "window", "ac", "switchboard", "rack", "beam", "other"]
 TOPICS = [
     "panel sheet rotation permission and pattern direction",
     "required edge gaps and expansion clearances for wall panels",
@@ -28,7 +29,7 @@ def _number_in_source(value: object, text: str) -> bool:
 
 
 _KIND_WORDS = {"door": ("door",), "window": ("window",), "ac": ("air condition",),
-               "switchboard": ("switchboard", "electrical board"), "rack": ("rack", "shel"), "other": ()}
+               "switchboard": ("switchboard", "electrical board"), "rack": ("rack", "shel"), "beam": (), "other": ()}
 
 
 def _clearance_in_source(kind: str, value: object, unit: str, text: str) -> bool:
@@ -106,6 +107,28 @@ def get_rules(material: str, opening_types: list[str]) -> dict:
             return rules                    # try the AI again next time
         _REMEMBERED[key] = rules
     return copy.deepcopy(_REMEMBERED[key])
+
+
+_IN_URDU: dict[str, str] = {}
+
+
+def rules_in_urdu(rules: list[dict]) -> list[dict]:
+    """The same rules in Urdu. A rule stays in English if its translation changes any number."""
+    missing = [r["text"] for r in rules if r["text"] not in _IN_URDU]
+    if missing:
+        reply = ask_llm("Translate each installation rule into simple Urdu, in Urdu script. Keep every number and unit "
+                        "exactly, with the digits 0-9. Never use Hindi script. Return only a JSON array of strings, in "
+                        "the same order.\n" + json.dumps(missing, ensure_ascii=False), prefer="gemini")
+        match = re.search(r"\[.*\]", reply or "", flags=re.S)
+        try:
+            translated = json.loads(match.group(0)) if match else []
+        except json.JSONDecodeError:
+            translated = []
+        if isinstance(translated, list) and len(translated) == len(missing):
+            for source, urdu in zip(missing, map(str, translated)):
+                if _numbers(source) == _numbers(urdu) and re.search(r"[\u0600-\u06ff]", urdu) and not has_hindi_script(urdu):
+                    _IN_URDU[source] = urdu
+    return [{**r, "text": _IN_URDU.get(r["text"], r["text"])} for r in rules]
 
 
 def _find_rules(material: str, opening_types: list[str]) -> tuple[dict, bool]:
