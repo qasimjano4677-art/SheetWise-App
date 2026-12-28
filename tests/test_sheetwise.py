@@ -89,7 +89,7 @@ def test_photo_bytes_open_and_straighten():
 def test_ai_boxes_become_inches(monkeypatch, wrap):
     reply = wrap % json.dumps([{"type": "door", "confidence": 0.9, "box_2d": [125, 0, 1000, 300]},
                                {"type": "rack", "confidence": 0.4, "box_2d": [100, 500, 300, 700]}])
-    monkeypatch.setattr(vision.agent, "ask_llm", lambda *a: reply)
+    monkeypatch.setattr(vision.agent, "ask_llm", lambda p, *a: "[]" if "zoomed-in" in p else reply)
     found = vision.agent.detect_openings(Image.new("RGB", (100, 80)), WALL)
     door = found["openings"][0]
     assert (door["x"], door["y"], door["width"], door["height"]) == (0, 0, 36, 84)
@@ -308,14 +308,71 @@ def test_notes_from_the_engine_have_urdu(monkeypatch):
     assert not [n for n in notes if ui.lang.message(n) == n]
 
 
-def test_second_look_finds_missed_beams(monkeypatch):
-    window = {"type": "window", "confidence": 0.9, "box_2d": [250, 200, 700, 530]}
-    glass = {"type": "window", "confidence": 0.9, "box_2d": [300, 250, 600, 400]}
-    beams = [{"type": "beam", "confidence": 0.9, "box_2d": [0, x, 100, x + 80]} for x in (30, 400, 800)]
-    replies = [json.dumps([window, glass]), json.dumps(beams + [window])]
-    monkeypatch.setattr(vision.agent, "ask_llm", lambda *a: replies.pop(0))
-    found = vision.agent.detect_openings(Image.new("RGB", (100, 80)), WALL)["openings"]
-    assert [o["type"] for o in found] == ["window", "beam", "beam", "beam"]
+def detect(monkeypatch, first, closer=(), size=(1000, 800), wall=WALL):
+    """Run detection with prepared AI replies: one for the whole photo, then one for each zoomed-in part."""
+    replies = iter(closer)
+    monkeypatch.setattr(vision.agent, "ask_llm", lambda p, *a: json.dumps(next(replies, []) if "zoomed-in" in p else first))
+    monkeypatch.setattr(vision.agent, "ThreadPoolExecutor", InOrder)
+    return vision.agent.detect_openings(Image.new("RGB", size, "white"), wall)
+
+
+class InOrder:
+    """Runs the zoomed-in looks one after another, so that the prepared replies stay in order."""
+    def __init__(self, max_workers): pass
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    map = staticmethod(map)
+
+
+def item(kind, *box, **more):
+    return {"type": kind, "confidence": 0.9, "box_2d": list(box), **more}
+
+
+def test_closer_look_adds_missed_items_in_the_right_place(monkeypatch):
+    window, glass = item("window", 250, 200, 700, 530), item("window", 300, 250, 600, 400)
+    # In the left part (0 to 0.588 of the width) a socket at 500 is at 0.294 of the wall. The second box is cut in half.
+    left = [item("switchboard", 500, 100, 560, 200), item("beam", 0, 700, 100, 1000)]
+    found = detect(monkeypatch, [window, glass], [left, [item("window", 240, 20, 690, 190)]])["openings"]
+    assert [o["type"] for o in found] == ["window", "switchboard"]
+    assert abs(found[1]["x"] - 0.0588 * 120) <= 0.5
+
+
+@pytest.mark.parametrize("box, size", [([0.125, 0, 1, 0.3], (1000, 800)), ([100, -4, 800, 300], None), ([250, 0, 2000, 600], (2000, 2000)),
+                                       ([125, 0, 1003, 300], (1000, 800))])
+def test_ai_replies_in_other_formats(monkeypatch, box, size):
+    door = {"label": "Main Door", "score": 0.9, "bbox": box}
+    found = detect(monkeypatch, {"objects": [door]}, size=size or (1000, 800))["openings"]
+    assert found[0]["type"] == "door" and (found[0]["x"], found[0]["width"]) == (0, 36)
+
+
+def test_equal_windows_match_but_different_ones_do_not(monkeypatch):
+    three = detect(monkeypatch, [item("window", 300, 80, 700, 280), item("window", 306, 400, 703, 610), item("window", 297, 720, 695, 918)])
+    assert len({(o["width"], o["height"], o["y"]) for o in three["openings"]}) == 1
+    two = detect(monkeypatch, [item("window", 300, 80, 700, 280), item("window", 300, 500, 700, 900)])["openings"]
+    assert [o["width"] for o in two] == [24, 48]
+
+
+def test_thin_gaps_beside_the_wall_edge_are_closed(monkeypatch):
+    found = detect(monkeypatch, [item("rack", 200, 8, 500, 300), item("door", 120, 700, 980, 990)])["openings"]
+    assert found[0]["x"] == 0 and found[1]["y"] == 0 and found[1]["x"] + found[1]["width"] == 120
+
+
+def test_wrong_sizes_and_bad_photos_are_reported_in_both_languages(monkeypatch):
+    from PIL import ImageFilter
+    import ui.lang
+    from vision.photo import photo_notes
+    notes = detect(monkeypatch, [item("door", 500, 0, 1000, 300), item("window", 100, 400, 400, 900, shape="arch")])["questions"]
+    notes += detect(monkeypatch, [item("door", 100, 0, 900, 300), item("rack", 0, 0, 1000, 1000)])["questions"]
+    notes += detect(monkeypatch, [item("window", 300, 80, 700, 280), item("window", 300, 400, 700, 620)])["questions"]
+    photo = Image.effect_noise((800, 640), 90).convert("RGB")
+    corners = [[0, 0], [799, 0], [799, 639], [0, 639]]
+    assert photo_notes(photo, corners, WALL) == []
+    notes += photo_notes(photo, corners, {"width": 240, "height": 96}) + photo_notes(photo.point(lambda v: v // 8), corners, WALL)
+    notes += photo_notes(photo.filter(ImageFilter.GaussianBlur(12)), [[0, 0], [799, 200], [799, 400], [0, 639]], {"width": 300, "height": 96})
+    for part in ("50 in high", "curved", "above the floor", "whole wall", "windows look the same", "dark", "blurred", "steep", "2.5 times"):
+        assert any(part in n if part != "50 in high" else "in high" in n for n in notes), part
+    monkeypatch.setattr(ui.lang, "urdu", lambda: True)
+    assert not [n for n in notes if ui.lang.message(n) == n]
 
 
 def test_beams_become_one_strip():
@@ -333,3 +390,21 @@ def test_rules_in_urdu_keep_their_numbers(monkeypatch):
     rules = [{"text": "Leave a 3 mm gap.", "source": "S"}, {"text": "Use 5 screws.", "source": "S"}]
     monkeypatch.setattr(rag.agent, "ask_llm", lambda p, prefer="": '["3 mm کا فاصلہ رکھیں۔", "6 پیچ لگائیں۔"]')
     assert [r["text"] for r in rag.agent.rules_in_urdu(rules)] == ["3 mm کا فاصلہ رکھیں۔", "Use 5 screws."]
+
+
+def test_similar_beams_get_one_size(monkeypatch):
+    """The real wall photo: five equal beams were measured as 12, 10, 8.5, 8.5 and 8 inches wide."""
+    import ui.lang
+    seen = [(0.5, 85.5, 12, 10.5), (26.5, 85.5, 10, 10.5), (51.5, 85, 8.5, 11), (75.5, 85, 8.5, 11), (99.5, 85, 8, 11)]
+
+    def boxes(beams):
+        return [item("beam", (96 - y - h) / 0.096, x / 0.12, (96 - y) / 0.096, (x + w) / 0.12) for x, y, w, h in beams]
+    found = detect(monkeypatch, boxes(seen))
+    assert {(o["width"], o["height"], o["y"]) for o in found["openings"]} == {(8.5, 11, 85)}
+    for before, after in zip(seen, found["openings"]):
+        assert abs(before[0] + before[2] / 2 - after["x"] - after["width"] / 2) <= 0.5        # still in the same place
+    assert "8.5 × 11 in" in found["questions"][0]
+    # A beam that is really different keeps its own size.
+    assert 30 in {o["width"] for o in detect(monkeypatch, boxes(seen[:4] + [(88, 85, 30, 11)]))["openings"]}
+    monkeypatch.setattr(ui.lang, "urdu", lambda: True)
+    assert "8.5" in ui.lang.message(found["questions"][0]) and "بیم" in ui.lang.message(found["questions"][0])

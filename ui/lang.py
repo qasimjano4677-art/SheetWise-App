@@ -182,6 +182,9 @@ _PLACE = {"top": "اوپر", "middle": "درمیان", "bottom": "نیچے", "le
 _QUESTION = {"a door": "دروازہ", "a window": "کھڑکی", "an AC": "اے سی", "a switchboard": "سوئچ بورڈ", "a rack or shelf": "شیلف",
              "a beam or ceiling design": "بیم یا چھت کا ڈیزائن", "something that needs no panel": "ایسی جگہ جہاں شیٹ نہیں لگنی"}
 
+_MANY = {"beams": "بیم", "ACs": "اے سی", "shelves": "شیلفیں", "switchboards": "سوئچ بورڈ", "windows": "کھڑکیاں",
+         "doors": "دروازے"}
+
 # Notes and errors written by the engine and the agents.
 _MESSAGES = [
     (r"No clearance (?:is known|found) for (?:the )?(AC|switchboard).*",
@@ -200,6 +203,25 @@ _MESSAGES = [
     (r"This wall needs too many sheets.*", lambda m: "اس دیوار کے لیے بہت زیادہ شیٹیں چاہییں۔ سائز دیکھیں، یا دیوار کو حصوں میں بانٹیں۔"),
     (r"Is the box near the (\w+) (\w+) really (.+)\?",
      lambda m: f"کیا {_PLACE.get(m[1], m[1])} {_PLACE.get(m[2], m[2])} والا خانہ واقعی {_QUESTION.get(m[3], m[3])} ہے؟"),
+    (r"(\d+) (\w+) look the same, so all of them are set to ([\d.]+) × ([\d.]+) in\..*",
+     lambda m: f"{m[1]} {_MANY.get(m[2], 'چیزیں')} ایک جیسی لگتی ہیں، اس لیے سب کا سائز ایک رکھا گیا ہے: چوڑائی {m[3]} انچ، "
+               f"اونچائی {m[4]} انچ۔ ایک کو ناپ لیں اور ضرورت ہو تو سائز درست کریں۔"),
+    (r"A door is ([\d.]+) in above the floor.*",
+     lambda m: f"ایک دروازہ فرش سے {m[1]} انچ اوپر ہے۔ دیکھیں کہ تصویر میں فرش کی لکیر نظر آ رہی ہے یا نہیں۔"),
+    (r"A door is ([\d.]+) in high, but most.*",
+     lambda m: f"ایک دروازے کی اونچائی {m[1]} انچ ہے، جبکہ عام دروازے 78 سے 84 انچ کے ہوتے ہیں۔ دیوار کی چوڑائی، اونچائی اور "
+               "چاروں کونے دوبارہ دیکھیں۔"),
+    (r"The boxes cover almost the whole wall.*", lambda m: "خانے تقریباً پوری دیوار پر ہیں۔ دیکھیں کہ کوئی خانہ زیادہ بڑا تو نہیں۔"),
+    (r"The shape near the (\w+) (\w+) is curved or sloping.*",
+     lambda m: f"{_PLACE.get(m[1], m[1])} {_PLACE.get(m[2], m[2])} والی شکل گول یا ترچھی ہے۔ پلان اس کے گرد چوکور جگہ چھوڑتا ہے، "
+               "اس لیے کھلے کونے ہاتھ سے پورے کریں۔"),
+    (r"The photo is very dark.*", lambda m: "تصویر بہت اندھیری ہے۔ بہتر سائز کے لیے لائٹ جلا کر دوبارہ تصویر لیں۔"),
+    (r"The photo looks blurred.*", lambda m: "تصویر دھندلی ہے۔ بہتر سائز کے لیے فون سیدھا پکڑ کر دوبارہ تصویر لیں۔"),
+    (r"The photo was taken from a steep angle.*",
+     lambda m: "تصویر بہت ترچھے زاویے سے لی گئی ہے۔ بہتر سائز کے لیے دیوار کے بیچ کے سامنے کھڑے ہو کر تصویر لیں۔"),
+    (r"In the photo the wall looks about ([\d.]+) times .* make it ([\d.]+) times.*",
+     lambda m: f"تصویر میں دیوار کی چوڑائی اونچائی سے تقریباً {m[1]} گنا لگتی ہے، لیکن آپ کے لکھے ہوئے سائز میں یہ {m[2]} گنا ہے۔ "
+               "دیوار کی چوڑائی، اونچائی اور چاروں کونے دوبارہ دیکھیں۔"),
     (r"No API key has been added, so AI detection.*", lambda m: "کوئی API key شامل نہیں، اس لیے اے آئی بند ہے۔ خالی جگہیں ٹیبل میں خود لکھیں۔"),
     (r"AI could not read this photo\. Try again, or add the openings by hand in the table\.(.*)",
      lambda m: "اے آئی یہ تصویر نہیں پڑھ سکا۔ دوبارہ کوشش کریں، یا خالی جگہیں ٹیبل میں خود لکھیں۔" + m[1]),

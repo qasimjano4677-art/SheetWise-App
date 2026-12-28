@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 from streamlit_image_coordinates import streamlit_image_coordinates
 
 from vision.agent import detect_openings
-from vision.photo import load_photo, straighten
+from vision.photo import load_photo, photo_notes, straighten
 from ui.drawings import SHORT, show
 from ui.lang import choice_key, message, t, urdu
 
@@ -234,8 +234,11 @@ def render_vision(wall: dict) -> list | None:
     # Straighten again if the user changes the wall size.
     if st.session_state.get("vision_wall") != (wall_w, wall_h) or "vision_straight" not in st.session_state:
         st.session_state.vision_straight = straighten(photo, ordered, wall)
+        st.session_state.vision_photo_notes = photo_notes(photo, ordered, wall)
         st.session_state.vision_wall = (wall_w, wall_h)
     straight = st.session_state.vision_straight
+    for note in st.session_state.get("vision_photo_notes") or []:
+        st.warning(message(note))
 
     picture, form = st.columns([1.1, 1], gap="large")
     with form:
