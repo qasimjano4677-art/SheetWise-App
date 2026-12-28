@@ -5,6 +5,7 @@ Run:  python -m streamlit run app.py
 from __future__ import annotations
 
 import json
+import math
 
 import pandas as pd
 import streamlit as st
@@ -17,9 +18,12 @@ from engine.agent import run_planner
 from output.ui import render_ask, render_output
 from rag.agent import get_rules
 from rag.ui import render_rules
+from ui import theme
+from ui.drawings import show, wall_svg
 from vision.ui import openings_editor, render_vision, to_openings
 
-st.set_page_config(page_title="SheetWise", page_icon="📐", layout="wide")
+st.set_page_config(page_title="SheetWise", page_icon="static/icon.png", layout="wide")
+theme.apply_style()
 
 
 @st.cache_resource
@@ -43,16 +47,26 @@ BLADES = {"0.125 in (common saw)": 0.125, "0.0625 in (thin blade)": 0.0625, "0.1
 
 def load_sample() -> None:
     st.session_state.update(wall_w_ft=10, wall_w_in=0.0, wall_h_ft=8, wall_h_in=0.0, sheet_size="4 × 8 ft",
-                            how="Type the sizes", typed_rows=SAMPLE,
+                            how="Type the sizes", typed_rows=SAMPLE, make_now=True,
                             typed_version=st.session_state.get("typed_version", 0) + 1)
 
 
 def typed_openings(wall: dict) -> list | None:
-    """Manual entry, for when there is no photo."""
-    st.write("Add one row for each door, window, AC, switchboard or rack.")
-    if "typed_rows" not in st.session_state:
-        st.session_state.typed_rows = SAMPLE.iloc[0:0]
-    rows = openings_editor(st.session_state.typed_rows, f"typed_{st.session_state.get('typed_version', 0)}")
+    """Manual entry, for when there is no photo. The wall is drawn live beside the table."""
+    form, picture = st.columns([1.15, 1], gap="large")
+    with form:
+        st.write("Add one row for each door, window, AC, switchboard or rack. All sizes are in inches.")
+        if "typed_rows" not in st.session_state:
+            st.session_state.typed_rows = SAMPLE.iloc[0:0]
+        rows = openings_editor(st.session_state.typed_rows, f"typed_{st.session_state.get('typed_version', 0)}")
+        st.session_state.typed_any = not rows.empty
+        openings = check_typed(rows, wall)
+    with picture:
+        show(f'<div class="sw-draw"><p class="sw-cap">Your wall</p>{wall_svg(wall, rows.to_dict("records"))}</div>')
+    return openings
+
+
+def check_typed(rows: pd.DataFrame, wall: dict) -> list | None:
     if rows.empty:
         plain = st.checkbox("This is a plain wall with nothing on it", key="plain_wall")
         if not plain:
@@ -82,50 +96,62 @@ def size_input(label: str, name: str, default_ft: int) -> float:
 
 
 # ------------------------------------------------------------------ header
-top, button = st.columns([4, 1], vertical_alignment="bottom")
-top.title("SheetWise")
-top.write("Know how many wall sheets to buy, and exactly where to cut each one.")
-button.button("Try a sample wall", on_click=load_sample, width="stretch")
+theme.header(load_sample)
+with st.container(key="tape"):
+    progress = st.empty()
 if not ai_ready():
     st.info("AI is off because no API key has been added. You can still type or edit the openings, "
             "and get the full cutting plan and PDF.")
 
 # ------------------------------------------------------------------ 1. sizes
-st.header("1. Wall and sheet", divider="gray")
-wall_col, sheet_col = st.columns(2, gap="large")
-with wall_col:
-    wall = {"width": size_input("Wall width", "wall_w", 10), "height": size_input("Wall height", "wall_h", 8)}
-with sheet_col:
-    a, b = st.columns(2)
-    material = a.selectbox("Material", ["PVC", "WPC"])
-    size_name = b.selectbox("Sheet size in your market", list(SHEET_SIZES), key="sheet_size")
-    if SHEET_SIZES[size_name] is None:
+theme.section(1, "Wall and sheet", "Measure the wall, then choose the sheet that your market sells.")
+with st.container(key="panel_sizes"):
+    form, picture = st.columns([1.15, 1], gap="large")
+    with form:
+        wall = {"width": size_input("Wall width", "wall_w", 10), "height": size_input("Wall height", "wall_h", 8)}
         a, b = st.columns(2)
-        sheet_w = a.number_input("Sheet width (inches)", 1.0, 240.0, 48.0, 0.5)
-        sheet_h = b.number_input("Sheet height (inches)", 1.0, 480.0, 96.0, 0.5)
-    else:
-        sheet_w, sheet_h = SHEET_SIZES[size_name]
-    a, b = st.columns(2, vertical_alignment="bottom")
-    kerf = BLADES[a.selectbox("Blade thickness", list(BLADES), help="Each cut turns this much sheet into dust.")]
-    turn = b.checkbox("Pieces can be turned sideways", help="Tick this only if the sheet is plain, "
-                                                           "with no pattern or grain direction.")
-sheet = {"material": material, "width": sheet_w, "height": sheet_h, "kerf": kerf, "allow_rotation": turn}
+        material = a.selectbox("Material", ["PVC", "WPC"])
+        size_name = b.selectbox("Sheet size in your market", list(SHEET_SIZES), key="sheet_size")
+        if SHEET_SIZES[size_name] is None:
+            a, b = st.columns(2)
+            sheet_w = a.number_input("Sheet width (inches)", 1.0, 240.0, 48.0, 0.5)
+            sheet_h = b.number_input("Sheet height (inches)", 1.0, 480.0, 96.0, 0.5)
+        else:
+            sheet_w, sheet_h = SHEET_SIZES[size_name]
+        a, b = st.columns(2, vertical_alignment="bottom")
+        kerf = BLADES[a.selectbox("Blade thickness", list(BLADES), help="Each cut turns this much sheet into dust.")]
+        turn = b.checkbox("Pieces can be turned sideways", help="Tick this only if the sheet is plain, "
+                                                               "with no pattern or grain direction.")
+    sheet = {"material": material, "width": sheet_w, "height": sheet_h, "kerf": kerf, "allow_rotation": turn}
+    if min(wall.values()) >= 1:
+        full = math.ceil(wall["width"] / sheet_w - 1e-9) * math.ceil(wall["height"] / sheet_h - 1e-9)
+        show(f'<div class="sw-draw"><p class="sw-cap">Without a plan: {full} full sheet{"s" * (full != 1)}</p>'
+                     f'{wall_svg(wall, sheet=sheet)}</div>', picture)
 if min(wall.values()) < 1:
+    theme.tape(progress, 0)
     st.error("Enter the wall's width and height to continue.")
     st.stop()
 
 # ------------------------------------------------------------------ 2. openings
-st.header("2. Doors, windows and other openings", divider="gray")
-how = st.radio("How do you want to add them?", ["Use a wall photo", "Type the sizes"], horizontal=True, key="how")
-openings = render_vision(wall) if how == "Use a wall photo" else typed_openings(wall)
+theme.section(2, "Doors, windows and other openings", "Mark every part of the wall that needs no sheet.")
+with st.container(key="panel_openings"):
+    how = st.radio("How do you want to add them?", ["Use a wall photo", "Type the sizes"], horizontal=True, key="how")
+    openings = render_vision(wall) if how == "Use a wall photo" else typed_openings(wall)
+started = "vision_photo" in st.session_state if how == "Use a wall photo" else st.session_state.get("typed_any")
 
 # ------------------------------------------------------------------ 3. plan
-st.header("3. Cutting plan", divider="gray")
+theme.section(3, "Cutting plan", "" if openings is not None else "Finish step 2 first. Your plan will appear here.")
 inputs = json.dumps([wall, sheet, openings], sort_keys=True)
+saved = st.session_state.get("result")
+ready = bool(saved and openings is not None and saved["inputs"] == inputs)
+theme.tape(progress, 3 if ready else 2 if openings is not None else 1 if started else 0)
 make = st.button("Make my cutting plan", type="primary", disabled=openings is None,
                  help="Finish step 2 first." if openings is None else None)
+make = st.session_state.pop("make_now", False) or make
 messages = st.container()       # always here, so the tabs below keep their place on every click
 if make and openings is not None:
+    with messages:
+        theme.scroll_to("plan")
     try:
         with messages.status("Working on your plan...", expanded=True) as status:
             st.write(f"**Rules agent:** reading the {material} installation guides")
@@ -138,6 +164,7 @@ if make and openings is not None:
             status.update(label="Your plan is ready", state="complete", expanded=False)
         st.session_state.result = {"inputs": inputs, "rules": rules, "plan": result}
         st.session_state.pop("chosen_plan", None)
+        theme.tape(progress, 3)
         if ai_ready() and last_error():
             messages.warning(f"AI did not answer, so the plan was explained without it. ({last_error()})")
     except (ValueError, RuntimeError) as exc:
@@ -145,23 +172,25 @@ if make and openings is not None:
         messages.error(str(exc))
 
 saved = st.session_state.get("result")
-if saved and openings is not None:
-    if saved["inputs"] != inputs:
-        st.warning("You changed something. Press **Make my cutting plan** again to update the plan.")
-        st.stop()
+if saved and openings is not None and saved["inputs"] != inputs:
+    st.warning("You changed something. Press **Make my cutting plan** again to update the plan.")
+elif saved and openings is not None:
     options, best = saved["plan"]["options"], saved["plan"]["best"]
     plan = best
-    if len(options) > 1:
-        def describe(i: int) -> str:
-            p = options[i]
-            name = f"{p['sheets_needed']} sheets, {len(p['pieces'])} pieces, {feet(p['joint_length'])} of joints"
-            return name + (" (recommended)" if p is best else "")
-        chosen = st.selectbox("Plan", range(len(options)), index=options.index(best), format_func=describe,
-                              key="chosen_plan", help="Fewer pieces means less cutting and fewer joints on the wall.")
-        plan = options[chosen]
-    if plan is best:
-        st.write(f"**Why this plan:** {saved['plan']['reason']}")
-    render_output(plan, saved["rules"])
-    render_ask(plan, saved["rules"], lambda question: rag.search.search(question, material, k=6))
+    with st.container(key="panel_plan"):
+        result_place = st.container()
+        if len(options) > 1:
+            def describe(i: int) -> str:
+                p = options[i]
+                name = f"{p['sheets_needed']} sheets, {len(p['pieces'])} pieces, {feet(p['joint_length'])} of joints"
+                return name + (" (recommended)" if p is best else "")
+            chosen = st.selectbox("Plan", range(len(options)), index=options.index(best), format_func=describe,
+                                  key="chosen_plan", help="Fewer pieces means less cutting and fewer joints on the wall.")
+            plan = options[chosen]
+        render_output(plan, saved["rules"], saved["plan"]["reason"] if plan is best else "", result_place)
+    with st.container(key="panel_ask"):
+        render_ask(plan, saved["rules"], lambda question: rag.search.search(question, material, k=6))
     with st.expander(f"{material} rules and sources"):
         render_rules(saved["rules"], show_warnings=False)
+
+theme.footer()

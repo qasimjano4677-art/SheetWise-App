@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import html
-import io
 import json
 import re
 from collections.abc import Callable
@@ -10,24 +9,15 @@ from collections.abc import Callable
 import streamlit as st
 
 from core.llm import last_error, transcribe, voice_ready
-from core.units import inches
+from core.units import feet, inches
+from ui.drawings import cutting_map
 
 from .agent import ask_guide, get_steps
-from .drawings import _piece_size_on_sheet, draw_sheets, draw_wall
+from .drawings import PALETTE, _piece_size_on_sheet
 from .pdf import make_pdf
 
 
-# Streamlit reruns the page on every click, so slow work is done once for each plan.
-@st.cache_data(show_spinner="Drawing the plan...", max_entries=20)
-def _pictures(plan_json: str) -> tuple[bytes, list[bytes]]:
-    def png(fig) -> bytes:
-        buffer = io.BytesIO()
-        fig.savefig(buffer, format="png", dpi=150)
-        return buffer.getvalue()
-    plan = json.loads(plan_json)
-    return png(draw_wall(plan)), [png(fig) for fig in draw_sheets(plan)]
-
-
+# Streamlit reruns the page on every click, so the PDF is made once for each plan.
 @st.cache_data(show_spinner="Making the PDF...", max_entries=20)
 def _pdf(plan_json: str, rules_json: str, steps_en: list[str], steps_ur: list[str]) -> bytes:
     return make_pdf(json.loads(plan_json), json.loads(rules_json), steps_en, steps_ur)
@@ -49,7 +39,7 @@ def _cut_rows(plan: dict) -> list[dict]:
 
 def _urdu(text: str) -> None:
     safe = html.escape(text)
-    st.markdown(f"<div dir='rtl' lang='ur' style='text-align:right;line-height:2'>{safe}</div>",
+    st.markdown(f"<div class='sw-urdu' dir='rtl' lang='ur'>{safe}</div>",
                 unsafe_allow_html=True)
 
 
@@ -76,9 +66,9 @@ def render_ask(plan: dict, rules: dict | None, find_notes: Callable[[str], list[
     messages = st.container()
     with messages:
         for question, answer in history:
-            with st.chat_message("user"):
+            with st.chat_message("user", avatar=":material/person:"):
                 _show(question)
-            with st.chat_message("assistant"):
+            with st.chat_message("assistant", avatar=":material/handyman:"):
                 _show(answer)
     entry = st.chat_input("Example: What does 17.25 mean in step 2?", key="ask_input", accept_audio=voice)
     if not entry:
@@ -96,9 +86,9 @@ def render_ask(plan: dict, rules: dict | None, find_notes: Callable[[str], list[
             question = f"{question} {spoken}".strip()
         if not question:
             return
-        with st.chat_message("user"):
+        with st.chat_message("user", avatar=":material/person:"):
             _show(question)
-        with st.chat_message("assistant"):
+        with st.chat_message("assistant", avatar=":material/handyman:"):
             with st.spinner("Checking your plan..."):
                 notes = find_notes(question) if find_notes else []
                 answer = ask_guide(question, plan, rules, LANGUAGES[language], notes, history)
@@ -106,48 +96,65 @@ def render_ask(plan: dict, rules: dict | None, find_notes: Callable[[str], list[
     history.append((question, answer))
 
 
-def render_output(plan: dict, rules: dict | None) -> None:
-    """Render all result tabs, warnings, steps, guide, and PDF download."""
-    sheets, rough = int(plan.get("sheets_needed", 0)), int(plan.get("rough_sheets", 0))
-    saved = rough - sheets
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Sheets to buy", sheets, border=True)
-    c2.metric("Rough method", f"{rough} sheets", border=True)
-    c3.metric("Waste", f"{plan.get('waste_percent', 0)}%", border=True,
-              help=f"The rough method wastes {plan.get('rough_waste_percent', 0)}%. Part of our waste is "
-                   "leftover that you can reuse.")
-    if saved > 0:
-        st.success(f"SheetWise saves {saved} sheet(s). Waste drops from "
-                   f"{plan.get('rough_waste_percent')}% to {plan.get('waste_percent')}%.")
-    else:
-        st.info("No sheet is saved on this wall, but the plan still shows exactly where to cut.")
+def _pile(count: int, used: float, color: str, gone: int = 0) -> str:
+    """Little sheets, coloured up to the part that ends up on the wall."""
+    count = min(count, 40)
+    return (f'<div class="pile" style="--fill:{color};--used:{max(0, min(100, used)):.0f}%">'
+            + "<i></i>" * count + '<i class="gone"></i>' * min(gone, 40) + "</div>")
 
+
+def _result(plan: dict, reason: str) -> None:
+    """The answer first: how many sheets to buy, next to the rough method."""
+    sheets, rough = int(plan["sheets_needed"]), int(plan["rough_sheets"])
+    waste, rough_waste = plan["waste_percent"], plan["rough_waste_percent"]
+    size = f"{feet(plan['sheet']['width'])} × {feet(plan['sheet']['height'])} {plan['sheet']['material']}"
+    saved = rough - sheets
+    told = (f"That is {saved} sheet{'s' * (saved != 1)} fewer than covering the wall with full sheets." if saved > 0 else
+            "No sheet is saved on this wall, but the plan still shows exactly where to cut.")
+    plural = lambda n: f"{n} sheet" + "s" * (n != 1)
+    st.html(
+        f'<div class="sw-result"><div><p class="big">Buy {plural(sheets)}</p>'
+        f'<p class="why">{html.escape(size)}. {told} {html.escape(reason)}</p></div>'
+        f'<div class="sw-vs"><div><p><b>Rough method</b><br><small>{plural(rough)}, {rough_waste}% waste</small></p>'
+        f'{_pile(rough, 100 - rough_waste, "#C4CBD6")}</div>'
+        f'<div><p><b>SheetWise</b><br><small>{plural(sheets)}, {waste}% waste</small></p>'
+        f'{_pile(sheets, 100 - waste, "#FFC928", max(0, saved))}</div></div></div>')
+
+
+def _step_list(plan: dict, steps: list[str], urdu: bool) -> None:
+    colors = [PALETTE[i % len(PALETTE)] for i in range(len(plan["pieces"]))]
+    items = "".join(f'<li><b style="background:{color}">{html.escape(str(p["id"]))}</b><span>{html.escape(step)}</span></li>'
+                    for p, color, step in zip(plan["pieces"], colors, steps))
+    st.html(f'<ol class="sw-steps"{" dir=rtl lang=ur" if urdu else ""}>{items}</ol>')
+
+
+def render_output(plan: dict, rules: dict | None, reason: str = "", result_place=None) -> None:
+    """Render the result, warnings, PDF download, cutting map, cut list and steps."""
+    with result_place or st.container():
+        _result(plan, reason)
     notes = list(dict.fromkeys(list((rules or {}).get("warnings", []) or []) + list(plan.get("notes", []) or [])))
     if notes:
-        st.warning("**Check before cutting**\n\n" + "\n".join(f"- {n}" for n in notes))
+        st.html('<div class="sw-warn"><p>Check before cutting</p><ul>'
+                + "".join(f"<li>{html.escape(str(n))}</li>" for n in notes) + "</ul></div>")
     if not plan.get("pieces"):
         return
 
     plan_json, rules_json = json.dumps(plan, sort_keys=True), json.dumps(rules, sort_keys=True)
     steps_en, steps_ur = get_steps(plan, rules, "en"), get_steps(plan, rules, "ur")
-    wall_png, sheet_pngs = _pictures(plan_json)
     st.download_button("Download PDF", data=_pdf(plan_json, rules_json, steps_en, steps_ur),
                        file_name="sheetwise_cutting_plan.pdf", mime="application/pdf", type="primary",
-                       on_click="ignore")
+                       on_click="ignore", icon=":material/download:")
 
-    tabs = st.tabs(["Wall", "Sheets", "Cut list", "Steps"])
+    tabs = st.tabs(["Cutting map", "Cut list", "Steps"])
     with tabs[0]:
-        st.image(wall_png, width="stretch")
+        cutting_map(plan)
+        st.caption("All sizes are in inches. The numbers along a sheet's edges show where each piece starts. "
+                   "Striped red areas need no sheet, and striped grey areas are leftover.")
     with tabs[1]:
-        for start in range(0, len(sheet_pngs), 2):
-            for column, png in zip(st.columns(2), sheet_pngs[start:start + 2]):
-                column.image(png, width="stretch")
-    with tabs[2]:
         st.dataframe(_cut_rows(plan), width="stretch", hide_index=True)
         st.caption(f"{len(plan['pieces'])} pieces. All sizes are in inches.")
-    with tabs[3]:
+    with tabs[2]:
         st.markdown("**Measure again before you cut.** 17.25 in means 17 and a quarter inches (17 inches and 2 soot). "
                     "If a step is not clear, ask below.")
         language = st.radio("Language", ["English", "اردو"], horizontal=True, key="output_steps_language")
-        for i, step in enumerate(steps_en if language == "English" else steps_ur, 1):
-            st.markdown(f"{i}. {step}") if language == "English" else _urdu(f"{i}۔ {step}")
+        _step_list(plan, steps_en if language == "English" else steps_ur, language != "English")

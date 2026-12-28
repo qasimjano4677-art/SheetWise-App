@@ -9,9 +9,12 @@ from streamlit_image_coordinates import streamlit_image_coordinates
 
 from vision.agent import detect_openings
 from vision.photo import load_photo, straighten
+from ui.drawings import show
 
 _FONT = ImageFont.load_default(size=30)
 _COLUMNS = ["type", "x", "y", "width", "height"]
+_STOP, _TAPE, _INK = "#C8372A", "#FFC928", "#17233B"
+_NAMES = {"door": "Door", "window": "Window", "ac": "AC", "switchboard": "Switchboard", "rack": "Rack", "other": "Other"}
 _TYPES = ["door", "window", "ac", "switchboard", "rack", "other"]
 
 
@@ -51,9 +54,11 @@ def _draw_wall(image: Image.Image, rows: pd.DataFrame, wall: dict) -> Image.Imag
             right = int(round((x + w) / W * result.width))
             top = int(round((H - y - h) / H * result.height))
             bottom = int(round((H - y) / H * result.height))
-            draw.rectangle((left, top, right, bottom), outline=(255, 40, 40), width=max(2, result.width // 500))
-            draw.text((left + 8, top + 6), f"O{index+1}: {row['type']}", fill=(255, 40, 40),
-                      font=_FONT, stroke_width=3, stroke_fill="white")
+            draw.rectangle((left, top, right, bottom), outline=_STOP, width=max(3, result.width // 250))
+            name = f"{index + 1}. {_NAMES.get(str(row['type']), str(row['type']))}"
+            box = draw.textbbox((left + 10, top + 8), name, font=_FONT)
+            draw.rectangle((left, top, box[2] + 10, box[3] + 10), fill=_STOP)
+            draw.text((left + 10, top + 8), name, fill="white", font=_FONT)
         except (KeyError, TypeError, ValueError):
             continue
     return result
@@ -115,15 +120,20 @@ def _get_photo() -> Image.Image | None:
 def _mark_corners(photo: Image.Image) -> None:
     corners = st.session_state.vision_corners
     labels = ["top-left", "top-right", "bottom-right", "bottom-left"]
-    st.write(f"Click the **{labels[len(corners)]}** corner of the wall ({len(corners) + 1} of 4).")
+    dots = "".join(
+        f'<circle cx="{x}" cy="{y}" r="{7 if i == len(corners) else 4.5}" fill="{_TAPE if i <= len(corners) else "#5B6A88"}"/>'
+        for i, (x, y) in enumerate([(9, 9), (53, 9), (53, 37), (9, 37)]))
+    show(f'<div class="sw-corner"><svg viewBox="0 0 62 46" aria-hidden="true"><rect x="9" y="9" width="44" height="28" '
+         f'fill="none" stroke="#8FA0C4" stroke-width="2"/>{dots}</svg><p>Tap the <b>{labels[len(corners)]}</b> corner '
+         f'of the wall ({len(corners) + 1} of 4)</p></div>')
     overlay = photo.copy()
     draw = ImageDraw.Draw(overlay)
-    size = max(photo.size) // 60
+    size = max(24, max(photo.size) // 55)
     if len(corners) > 1:
-        draw.line(corners, fill=(30, 220, 70), width=max(3, size // 4))
+        draw.line(corners, fill=_TAPE, width=max(4, size // 3))
     for i, (x, y) in enumerate(corners, start=1):
-        draw.ellipse((x - size, y - size, x + size, y + size), fill=(255, 60, 40), outline="white", width=3)
-        draw.text((x + size + 4, y - size), str(i), fill="white", font=_FONT, stroke_width=3, stroke_fill="black")
+        draw.ellipse((x - size, y - size, x + size, y + size), fill=_TAPE, outline=_INK, width=4)
+        draw.text((x, y), str(i), fill=_INK, font=_FONT, anchor="mm")
     # A tall phone photo is shown narrower, so that it fits the screen.
     with st.container(width=760 if photo.width >= photo.height else 460):
         click = streamlit_image_coordinates(
@@ -151,15 +161,16 @@ def _rows_ok(rows: pd.DataFrame, wall_w: float, wall_h: float) -> bool:
 
 def openings_editor(rows: pd.DataFrame, key: str) -> pd.DataFrame:
     """The table used to add, change and delete openings."""
-    number = lambda label, tip: st.column_config.NumberColumn(label, min_value=0.0, step=0.125, required=True, help=tip)
+    number = lambda label, tip: st.column_config.NumberColumn(
+        label, min_value=0.0, step=0.125, required=True, help=tip, format="%g")
     return st.data_editor(
         rows, key=key, num_rows="dynamic", width="stretch", hide_index=True,
         column_config={
             "type": st.column_config.SelectboxColumn("Type", options=_TYPES, required=True),
-            "x": number("From left (in)", "Distance from the wall's left edge"),
-            "y": number("From floor (in)", "Distance from the floor. A door is usually 0."),
-            "width": number("Width (in)", "Width of the opening"),
-            "height": number("Height (in)", "Height of the opening"),
+            "x": number("From left", "Distance from the wall's left edge"),
+            "y": number("From floor", "Distance from the floor. A door is usually 0."),
+            "width": number("Width", "Width of the opening, in inches"),
+            "height": number("Height", "Height of the opening, in inches"),
         },
     )
 
@@ -187,10 +198,11 @@ def render_vision(wall: dict) -> list | None:
         return None
     st.session_state.setdefault("vision_corners", [])
 
-    left, right, _ = st.columns([1, 1, 3])
+    left, right, _ = st.columns([1.2, 1.2, 1.6])
     left.button("Mark corners again", key="vision_restart", on_click=_restart_corners,
-                disabled=not st.session_state.vision_corners, width="stretch")
-    right.button("Use another photo", key="vision_new_photo", on_click=_new_photo, width="stretch")
+                disabled=not st.session_state.vision_corners, width="stretch", icon=":material/restart_alt:")
+    right.button("Use another photo", key="vision_new_photo", on_click=_new_photo, width="stretch",
+                 icon=":material/image:")
 
     if len(st.session_state.vision_corners) < 4:
         _mark_corners(photo)
@@ -206,7 +218,15 @@ def render_vision(wall: dict) -> list | None:
         st.session_state.vision_wall = (wall_w, wall_h)
     straight = st.session_state.vision_straight
 
-    if st.button("Find openings with AI", key="vision_find_openings", type="primary"):
+    picture, form = st.columns([1.1, 1], gap="large")
+    with form:
+        return _confirm_openings(straight, wall, picture)
+
+
+def _confirm_openings(straight: Image.Image, wall: dict, picture) -> list | None:
+    """AI detection, the table and the confirm button, next to the picture of the wall."""
+    wall_w, wall_h = float(wall["width"]), float(wall["height"])
+    if st.button("Find openings with AI", key="vision_find_openings", type="primary", icon=":material/search:"):
         with st.spinner("Looking for doors, windows, ACs and other openings..."):
             result = detect_openings(straight, wall)
         if result["openings"]:
@@ -219,11 +239,10 @@ def render_vision(wall: dict) -> list | None:
 
     if "vision_rows" not in st.session_state:
         _set_rows(_empty_rows(), [])
-    picture = st.container(width=760)
     edited = openings_editor(st.session_state.vision_rows,
                              f"vision_editor_{st.session_state.vision_editor_version}")
     picture.image(_draw_wall(straight, edited, wall), width="stretch",
-                  caption="Your wall, straightened. Red boxes are areas that need no sheet.")
+                  caption="Your wall, straightened. Red boxes need no sheet.")
     st.info("AI sizes are estimates. Measure each opening with a tape and correct the numbers before you confirm.")
 
     valid = _rows_ok(edited, wall_w, wall_h)
@@ -233,7 +252,7 @@ def render_vision(wall: dict) -> list | None:
     openings = to_openings(edited, st.session_state.get("vision_ai_confidence"))
     if not openings:
         st.info("No openings yet. Press **Find openings with AI**, or add at least one row in the table.")
-    if st.button("Confirm openings", key="vision_confirm", disabled=not openings):
+    if st.button("Confirm openings", key="vision_confirm", disabled=not openings, icon=":material/check:"):
         st.session_state.vision_confirmed = openings
     if not openings or st.session_state.get("vision_confirmed") != openings:
         return None                     # not confirmed yet, or changed since then

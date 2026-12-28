@@ -238,3 +238,27 @@ def test_openings_must_be_added_before_a_plan():
     assert plan_button().disabled
     app.checkbox(key="plain_wall").check().run()
     assert not plan_button().disabled and not app.exception
+
+
+def test_screen_drawings_match_the_plan():
+    from xml.etree import ElementTree
+    from ui.drawings import opening_show, sheet_svg, wall_svg
+    openings = [{**OPENINGS[0], "type": "a < b"}, OPENINGS[1], {"type": None, "x": None, "y": 0, "width": float("nan"), "height": 5}]
+    wall = wall_svg(WALL, openings, PLAN)
+    sheets = [sheet_svg(PLAN, n) for n in (1, 2)]
+    for svg in [wall, wall_svg(WALL, sheet=SHEET), opening_show(), *sheets]:
+        ElementTree.fromstring(svg)                 # correct, safe markup
+    for piece in PLAN["pieces"]:
+        name = f'pc-{piece["id"]}"'
+        assert name in wall and name in sheets[piece["sheet_no"] - 1]
+        assert inches(piece["sheet_y"]) + "</text>" in sheets[piece["sheet_no"] - 1]
+        assert name not in sheets[2 - piece["sheet_no"]]
+
+
+def test_sample_button_makes_the_plan_in_one_click():
+    from streamlit.testing.v1 import AppTest
+    app = AppTest.from_file("../app.py", default_timeout=90).run()
+    app.button(key="sample").click().run()
+    assert not app.exception
+    assert app.session_state["result"]["plan"]["best"]["sheets_needed"] == 2
+    assert app.session_state["tape_done"] == 3

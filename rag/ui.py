@@ -1,25 +1,28 @@
 """Streamlit rendering helpers for the SheetWise rules agent."""
 from __future__ import annotations
+
+from html import escape
+
 import streamlit as st
+
 from .agent import ask_rules
 
 
 def render_rules(rules: dict, show_warnings: bool = True) -> None:
-    st.subheader(f"{rules.get('material', 'Material')} material rules")
-    st.write("**Panel rotation:** " + ("Allowed by a cited guide" if rules.get("allow_rotation") else "Not confirmed; treat as not allowed"))
-    clearances = rules.get("clearances", {})
-    if clearances:
-        st.write("**Opening clearances (inches)**")
-        for kind, value in clearances.items():
-            st.write(f"- {kind}: {value if value is not None else 'Not found — check manually'}")
-    st.write("**Guide notes**")
+    """The rules used for this plan, each with a link to its guide."""
+    st.write("**Turning panels sideways:** " + ("a guide says it is fine." if rules.get("allow_rotation")
+                                                else "not confirmed by the guides, so do it only with plain sheets."))
+    for kind, value in rules.get("clearances", {}).items():
+        name = {"ac": "AC"}.get(kind, kind.capitalize())
+        st.write(f"**Gap around {name}:** " + (f"{value} in" if value is not None else "not in the guides, so check it by hand."))
     if rules.get("rules"):
+        items = ""
         for rule in rules["rules"]:
-            st.write(f"- {rule.get('text', '')}")
-            if rule.get("url"):
-                st.markdown(f"  Source: [{rule.get('source', 'Guide')}]({rule['url']})")
-            else:
-                st.caption(f"Source: {rule.get('source', 'Guide')}")
+            source, url = escape(str(rule.get("source", "Guide"))), str(rule.get("url") or "")
+            link = (f'<a href="{escape(url)}" target="_blank" rel="noopener">{source}</a>'
+                    if url.startswith("http") else f"<span>{source}</span>")
+            items += f"<li>{escape(str(rule.get('text', '')))}{link}</li>"
+        st.html(f'<ul class="sw-rules">{items}</ul>')
     else:
         st.info("No guides have been added yet. Add real source notes in rag/docs/.")
     if show_warnings:
