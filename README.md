@@ -1,50 +1,49 @@
-# SheetWise — Output module
+# SheetWise
 
-This folder contains the SheetWise output component only: scaled wall/sheet drawings,
-a PDF report, English/Urdu installation steps, a grounded guide assistant, and a
-Streamlit demo.
+Upload a photo of a wall, and SheetWise tells you how many panel sheets (PVC or WPC) to buy and exactly where to cut each one.
 
-## Run
+## How it works
 
-From the directory that contains `output/`:
+1. **Photo (`vision/`)**: the user taps the 4 corners of the wall. AI finds the doors, windows, ACs and switchboards, and the user corrects and confirms the sizes.
+2. **Rules (`rag/`)**: the Rules agent searches real installation guides and shows the source of every rule.
+3. **Cutting plan (`engine/`)**: the Planner agent tries many ways to cut the sheets. A separate checker rejects any wrong plan.
+4. **Result (`output/`)**: drawings to scale, a cut list, steps in English and Urdu, and a PDF. The Guide agent answers typed or spoken questions about the plan, the steps and the installation guides.
 
-```bash
-python -m pip install -r output/requirements.txt
-python -m streamlit run output/demo.py
+The AI never calculates a cut. Python does all the arithmetic, and an AI answer is hidden if its numbers do not match the plan.
+
+## Run it
+
+On Windows, double-click `START.bat`. On any computer:
+
+```
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
 ```
 
-Optional AI configuration belongs in a `.env` file in the outer project directory
-(never inside `output/`):
+## Add AI (free)
 
-```dotenv
-GEMINI_API_KEY=
-GROQ_API_KEY=
-GEMINI_MODEL=gemini-2.0-flash
-GROQ_MODEL=llama-3.3-70b-versatile
+Copy `.env.example`, name the copy `.env`, and paste your free keys into it. Groq gives fast answers and voice, Gemini reads the wall photos, and OpenRouter is the third backup. One key is enough to start, but voice needs Groq or Gemini. Without a key, the app still works: type the openings by hand. Never upload `.env`.
+
+## Test it
+
+```
+python -m pip install pytest
+python -m pytest -q
 ```
 
-The module works without API keys using deterministic Python-generated steps and
-fixed English/Urdu templates. AI only rewrites wording; Python remains the source
-of all dimensions and cut calculations.
+## Limits
 
-## Urdu PDF font
+- Openings and pieces are rectangles. Arches and sloped walls are not supported.
+- Sizes from a photo are estimates, so always measure before cutting.
+- The "rough method" covers the wall with full sheets and does not reuse any offcut.
 
-For Urdu PDF output, place **NotoNaskhArabic-Regular.ttf** in
-`output/fonts/`. Download the regular Noto Naskh Arabic TTF from the Google Fonts
-Noto Naskh Arabic repository:
-https://github.com/google/fonts/tree/main/ofl/notonaskharabic
+## Team
 
-If the font or Urdu shaping dependencies are unavailable, the PDF is still created
-and the Urdu page is omitted with an explanatory note. Urdu remains visible
-right-to-left in the Streamlit interface.
+| Part | Made by |
+|---|---|
+| Wall photo and AI detection | Shayan |
+| Material rules and RAG | Haleema Sadia |
+| Cutting engine and app | Qasim |
+| Drawings, PDF and Urdu guide | Kashaf ul Eman |
 
-## Integration
-
-```python
-from output.agent import get_steps, ask_guide
-from output.drawings import draw_wall, draw_sheets
-from output.pdf import make_pdf
-from output.ui import render_output
-```
-
-`render_output(plan: dict, rules: dict | None) -> None` is the public results screen.
+The Urdu font is Noto Naskh Arabic, under the SIL Open Font License (`output/fonts/OFL.txt`).
