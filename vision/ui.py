@@ -1,21 +1,20 @@
-"""Streamlit UI for selecting a wall, detecting openings, and confirming dimensions."""
+"""The photo screen: choose a photo, tap the wall's corners, let the AI look, then check its boxes."""
 from __future__ import annotations
 
-import math
-import pandas as pd
+from html import escape
+
 import streamlit as st
 from PIL import Image, ImageDraw, ImageFont
 from streamlit_image_coordinates import streamlit_image_coordinates
 
+from ui.drawings import SHORT, good_photo, show
+from ui.lang import choice_key, message, t, urdu
+from vision import items as things
 from vision.agent import detect_openings
 from vision.photo import load_photo, photo_notes, straighten
-from ui.drawings import SHORT, show
-from ui.lang import choice_key, message, t, urdu
 
 _FONT = ImageFont.load_default(size=30)
-_COLUMNS = ["type", "x", "y", "width", "height"]
 _STOP, _TAPE, _INK = "#C8372A", "#FFC928", "#17233B"
-_TYPES = ["door", "window", "ac", "switchboard", "rack", "beam", "other"]
 
 
 def _ordered_corners(points: list[tuple[float, float]]):
@@ -41,80 +40,90 @@ def _ordered_corners(points: list[tuple[float, float]]):
     return ordered if area >= 100 else None
 
 
-def _draw_wall(image: Image.Image, rows: pd.DataFrame, wall: dict) -> Image.Image:
+def _arrow(draw: ImageDraw.ImageDraw, a: tuple[int, int], b: tuple[int, int], text: str, size: tuple[int, int]) -> None:
+    """A measuring line with its size, drawn on the photo."""
+    draw.line((a, b), fill=_INK, width=9)
+    draw.line((a, b), fill=_TAPE, width=5)
+    for x, y in (a, b):
+        draw.ellipse((x - 8, y - 8, x + 8, y + 8), fill=_TAPE, outline=_INK, width=2)
+    x, y = (a[0] + b[0]) // 2, (a[1] + b[1]) // 2
+    half = draw.textlength(text, font=_FONT) / 2 + 8
+    x, y = min(max(x, half), size[0] - half), min(max(y, 22), size[1] - 22)
+    draw.rectangle((x - half, y - 20, x + half, y + 20), fill=_TAPE)
+    draw.text((x, y), text, fill=_INK, font=_FONT, anchor="mm")
+
+
+def draw_boxes(image: Image.Image, boxes: list[dict], wall: dict, chosen: dict | None = None) -> Image.Image:
+    """The straightened photo with a red box on each thing. The picked one is yellow and shows its distances."""
     result = image.copy().convert("RGB")
     draw = ImageDraw.Draw(result)
     W, H = float(wall["width"]), float(wall["height"])
-    for index, (_, row) in enumerate(rows.iterrows()):
-        try:
-            x, y, w, h = [float(row[k]) for k in ("x", "y", "width", "height")]
-            if not all(math.isfinite(v) for v in (x, y, w, h)) or w <= 0 or h <= 0:
-                continue
-            left = int(round(x / W * result.width))
-            right = int(round((x + w) / W * result.width))
-            top = int(round((H - y - h) / H * result.height))
-            bottom = int(round((H - y) / H * result.height))
-            draw.rectangle((left, top, right, bottom), outline=_STOP, width=max(3, result.width // 250))
-            name = f"{index + 1}. {SHORT.get(str(row['type']), 'Other')}"
-            # Only the number, if the name is wider than the box or in Urdu (which cannot be drawn on a photo).
-            if urdu() or draw.textlength(name, font=_FONT) + 20 > right - left:
-                name = str(index + 1)
-            box = draw.textbbox((left + 10, top + 8), name, font=_FONT)
-            draw.rectangle((left, top, box[2] + 10, box[3] + 10), fill=_STOP)
-            draw.text((left + 10, top + 8), name, fill="white", font=_FONT)
-        except (KeyError, TypeError, ValueError):
+    line = max(4, result.width // 250)
+    for number, c in sorted(enumerate(boxes, start=1), key=lambda pair: pair[1] is chosen):
+        left, right = (round(v / W * result.width) for v in (c["x"], c["x"] + c["width"]))
+        top, bottom = (round((H - v) / H * result.height) for v in (c["y"] + c["height"], c["y"]))
+        if right <= left or bottom < top or c["width"] <= 0 or c["height"] <= 0:
             continue
+        on = c is chosen
+        back, ink = (_TAPE, _INK) if on else (_STOP, "white")
+        draw.rectangle((left, top, right, max(bottom, top + line)), outline=back, width=line * 2 if on else line)
+        if on:
+            middle_x, middle_y = (left + right) // 2, (top + bottom) // 2
+            if c["x"] > 1:
+                _arrow(draw, (0, middle_y), (left, middle_y), f"{c['x']:g}", result.size)
+            if c["y"] > 1:
+                _arrow(draw, (middle_x, bottom), (middle_x, result.height), f"{c['y']:g}", result.size)
+        text = f"{number}. {SHORT.get(c['type'], 'Other')}"
+        # Only the number, if the name is wider than the box or in Urdu (which cannot be drawn on a photo).
+        if urdu() or draw.textlength(text, font=_FONT) + 20 > right - left:
+            text = str(number)
+        # On a thin thing, such as a shelf, the label goes above it so that it does not hide it.
+        y = top if bottom - top >= 90 else top - 46 if top >= 46 else bottom
+        draw.rectangle((left, y, left + draw.textlength(text, font=_FONT) + 20, y + 46), fill=back)
+        draw.text((left + 10, y + 6), text, fill=ink, font=_FONT)
     return result
 
 
-def _empty_rows() -> pd.DataFrame:
-    return pd.DataFrame({"type": pd.Series(dtype="str"),
-                         **{k: pd.Series(dtype="float") for k in _COLUMNS[1:]}})
-
-
-def _set_rows(rows: pd.DataFrame, confidence: list[float]) -> None:
-    """Load new rows into the table. A new key makes Streamlit forget the old edits."""
-    st.session_state.vision_rows = rows
-    st.session_state.vision_ai_confidence = confidence
-    st.session_state.vision_editor_version = st.session_state.get("vision_editor_version", 0) + 1
-    st.session_state.pop("vision_confirmed", None)
-
-
 def _restart_corners() -> None:
-    for key in ("vision_straight", "vision_confirmed", "vision_questions"):
+    for key in ("vision_straight", "vision_questions", "vision_look", "vision_adding", "vision_tap"):
         st.session_state.pop(key, None)
     st.session_state.vision_corners = []
     st.session_state.vision_click_version = st.session_state.get("vision_click_version", 0) + 1
-    _set_rows(_empty_rows(), [])
+    things.load("photo", [])
 
 
 def _new_photo() -> None:
-    for key in ("vision_photo", "vision_photo_hash"):
+    for key in ("vision_photo", "vision_wall"):
         st.session_state.pop(key, None)
     st.session_state.vision_upload_version = st.session_state.get("vision_upload_version", 0) + 1
     _restart_corners()
 
 
 def _get_photo() -> Image.Image | None:
-    """Show the upload boxes until there is a photo, then keep it."""
+    """Show the upload box until there is a photo, then keep it."""
     if "vision_photo" in st.session_state:
         return st.session_state.vision_photo
     version = st.session_state.get("vision_upload_version", 0)
-    how = st.radio(t("Photo"), ["Upload a photo", "Use the camera"], horizontal=True, format_func=t,
-                   key=choice_key("vision_source"), label_visibility="collapsed")
-    if how == "Upload a photo":
-        source = st.file_uploader(t("Upload a wall photo"), type=["jpg", "jpeg", "png"],
-                                  key=f"vision_upload_{version}")
-    else:
-        source = st.camera_input(t("Take a photo"), key=f"vision_camera_{version}")
-    if source is None:
-        st.info(t("Stand back so that all 4 corners of the wall are in the photo."))
-        return None
-    try:
-        photo = load_photo(source.getvalue())
-    except Exception as exc:
-        st.error(t("Could not read this photo: {error}", error=exc))
-        return None
+    form, tips = st.columns([1.2, 1], gap="large")
+    with tips:
+        show(f'<div class="sw-tips">{good_photo()}<p class="sw-cap">{t("A good photo")}</p><ul>'
+             + "".join(f"<li>{t(tip)}</li>" for tip in ("Show the whole wall, with all 4 corners.",
+                                                        "Stand in front of its middle.", "Turn the lights on.")) + "</ul></div>")
+    with form:
+        how = st.radio(t("Photo"), ["Upload a photo", "Use the camera"], horizontal=True, format_func=t,
+                       key=choice_key("vision_source"), label_visibility="collapsed")
+        if how == "Upload a photo":
+            source = st.file_uploader(t("Upload a wall photo"), type=["jpg", "jpeg", "png"],
+                                      key=f"vision_upload_{version}")
+        else:
+            source = st.camera_input(t("Take a photo"), key=f"vision_camera_{version}")
+        if source is None:
+            return None
+        try:
+            photo = load_photo(source.getvalue())
+        except Exception as exc:
+            st.error(t("Could not read this photo: {error}", error=exc))
+            return None
     _restart_corners()
     st.session_state.vision_photo = photo
     st.rerun()
@@ -147,146 +156,152 @@ def _mark_corners(photo: Image.Image) -> None:
         # The photo may be shown smaller than it is, so convert back to real pixels.
         corners.append((click["x"] * photo.width / click["width"], click["y"] * photo.height / click["height"]))
         st.session_state.vision_click_version = st.session_state.get("vision_click_version", 0) + 1
+        st.session_state.vision_look = len(corners) == 4        # the AI starts by itself after the last corner
         st.rerun()
 
 
-def _rows_ok(rows: pd.DataFrame, wall_w: float, wall_h: float) -> bool:
-    for _, row in rows.iterrows():
-        try:
-            x, y, w, h = [float(row[k]) for k in ("x", "y", "width", "height")]
-        except (TypeError, ValueError):
-            return False
-        if not all(math.isfinite(v) for v in (x, y, w, h)) or x < 0 or y < 0 or w <= 0 or h <= 0:
-            return False
-        if x + w > wall_w + 1e-6 or y + h > wall_h + 1e-6 or str(row["type"]) not in _TYPES:
-            return False
-    return True
+def render_vision(wall: dict, tools=None) -> list | None:
+    """Show the whole photo screen. Returns the things on the wall, or None while something is missing.
 
-
-def openings_editor(rows: pd.DataFrame, key: str) -> pd.DataFrame:
-    """The table used to add, change and delete openings."""
-    number = lambda label, tip: st.column_config.NumberColumn(
-        t(label), min_value=0.0, step=0.125, required=True, help=t(tip), format="%g")
-    return st.data_editor(
-        rows, key=key, num_rows="dynamic", width="stretch", hide_index=True,
-        column_config={
-            "type": st.column_config.SelectboxColumn(t("Type"), options=_TYPES, required=True,
-                                                     help=t("Beam also means a ceiling design that comes down over the wall."),
-                                                     format_func=lambda kind: t(SHORT.get(kind, "Other"))),
-            "x": number("From left", "Distance from the wall's left edge, in inches"),
-            "y": number("From floor", "Distance from the floor, in inches. A door is usually 0."),
-            "width": number("Width", "Width of the opening, in inches"),
-            "height": number("Height", "Height of the opening, in inches"),
-        },
-    )
-
-
-def beams_joined(rows: pd.DataFrame, wall_w: float, wall_h: float) -> pd.DataFrame | None:
-    """Two or more beams as one strip. Beams at the ceiling become a strip across the whole wall."""
-    beams = rows[rows["type"] == "beam"]
-    if len(beams) < 2 or not _rows_ok(beams, wall_w, wall_h):
-        return None
-    left, floor = beams["x"].min(), beams["y"].min()
-    right, top = (beams["x"] + beams["width"]).max(), (beams["y"] + beams["height"]).max()
-    if top >= wall_h - 6:
-        left, right, top = 0.0, wall_w, wall_h
-    strip = pd.DataFrame([{"type": "beam", "x": left, "y": floor, "width": right - left, "height": top - floor}])
-    return pd.concat([rows[rows["type"] != "beam"], strip], ignore_index=True)
-
-
-def to_openings(rows: pd.DataFrame, confidence: list[float] | None = None) -> list[dict]:
-    """Turn the table into confirmed openings in the shared format."""
-    confidence = confidence or []
-    openings = []
-    for index, (label, row) in enumerate(rows.iterrows(), start=1):
-        known = isinstance(label, int) and 0 <= label < len(confidence)
-        openings.append({"id": f"O{index}", "type": str(row["type"]),
-                         **{k: float(row[k]) for k in ("x", "y", "width", "height")},
-                         "confidence": float(confidence[label]) if known else 1.0, "confirmed": True})
-    return openings
-
-
-def render_vision(wall: dict) -> list | None:
-    """Show the whole photo screen. Returns the openings once the user has confirmed them."""
-    wall_w, wall_h = float(wall.get("width", 0)), float(wall.get("height", 0))
-    if wall_w <= 0 or wall_h <= 0:
-        st.error("Enter a wall width and height above zero before starting.")
+    tools is an optional place for the two small buttons above the photo.
+    """
+    size = (float(wall.get("width", 0)), float(wall.get("height", 0)))
+    if min(size) <= 0:
+        st.error(t("Enter the wall's width and height to continue."))
         return None
     photo = _get_photo()
     if photo is None:
         return None
-    st.session_state.setdefault("vision_corners", [])
+    state = st.session_state
+    state.setdefault("vision_corners", [])
+    with tools or st.container(horizontal=True, gap="medium"):
+        if state.vision_corners:
+            st.button(t("Mark corners again"), key="vision_restart", on_click=_restart_corners, type="tertiary",
+                      icon=":material/restart_alt:")
+        st.button(t("Use another photo"), key="vision_new_photo", on_click=_new_photo, type="tertiary", icon=":material/image:")
 
-    left, right, _ = st.columns([1.2, 1.2, 1.6])
-    left.button(t("Mark corners again"), key="vision_restart", on_click=_restart_corners,
-                disabled=not st.session_state.vision_corners, width="stretch", icon=":material/restart_alt:")
-    right.button(t("Use another photo"), key="vision_new_photo", on_click=_new_photo, width="stretch",
-                 icon=":material/image:")
-
-    if len(st.session_state.vision_corners) < 4:
+    if len(state.vision_corners) < 4:
         _mark_corners(photo)
         return None
-    ordered = _ordered_corners(st.session_state.vision_corners)
+    ordered = _ordered_corners(state.vision_corners)
     if ordered is None:
         st.error(t("Those 4 points do not make a proper wall shape. Press **Mark corners again**."))
         return None
-
     # Straighten again if the user changes the wall size.
-    if st.session_state.get("vision_wall") != (wall_w, wall_h) or "vision_straight" not in st.session_state:
-        st.session_state.vision_straight = straighten(photo, ordered, wall)
-        st.session_state.vision_photo_notes = photo_notes(photo, ordered, wall)
-        st.session_state.vision_wall = (wall_w, wall_h)
-    straight = st.session_state.vision_straight
-    for note in st.session_state.get("vision_photo_notes") or []:
-        st.warning(message(note))
-
-    picture, form = st.columns([1.1, 1], gap="large")
-    with form:
-        return _confirm_openings(straight, wall, picture)
+    if state.get("vision_wall") != size or "vision_straight" not in state:
+        if "vision_straight" in state and state.get("vision_wall"):
+            things.follow_wall("photo", state.vision_wall, size)
+        state.vision_straight = straighten(photo, ordered, wall)
+        state.vision_photo_notes = photo_notes(photo, ordered, wall)
+        state.vision_wall = size
+    if state.get("vision_look"):
+        _look(wall)
+    return _check(wall)
 
 
-def _confirm_openings(straight: Image.Image, wall: dict, picture) -> list | None:
-    """AI detection, the table and the confirm button, next to the picture of the wall."""
-    wall_w, wall_h = float(wall["width"]), float(wall["height"])
-    with picture, st.container(key="wall_photo"):
-        photo_place = st.empty()
-    if st.button(t("Find openings with AI"), key="vision_find_openings", type="primary", icon=":material/search:"):
-        with photo_place.container():
-            st.image(straight, width="stretch")
-            st.html('<span class="sw-scanning"></span>')            # style.css moves a light over the photo
-        with st.spinner(t("Looking for doors, windows, shelves, beams and more...")):
-            result = detect_openings(straight, wall)
-        if result["openings"]:
-            _set_rows(pd.DataFrame([{k: item[k] for k in _COLUMNS} for item in result["openings"]]),
-                      [item["confidence"] for item in result["openings"]])
-        st.session_state.vision_questions = result["questions"] or (
-            [] if result["openings"] else ["AI found no openings. Add any that it missed in the table."])
-    for question in st.session_state.get("vision_questions") or []:
-        st.warning(message(question))
+def _look(wall: dict) -> None:
+    """The AI looks at the wall, while a light moves over the photo."""
+    state = st.session_state
+    with st.container(key="wall_photo"):
+        st.image(state.vision_straight, width="stretch")
+        st.html('<span class="sw-scanning"></span>')            # style.css moves a light over the photo
+    with st.spinner(t("Looking for doors, windows, mirrors, shelves and more. This takes a few seconds...")):
+        result = detect_openings(state.vision_straight, wall)
+    state.vision_look = False
+    if result["openings"]:
+        things.load("photo", result["openings"])
+    state.vision_questions = result["questions"] or (
+        [] if result["openings"] else ["AI found nothing on this wall. Add anything that it missed."])
+    st.rerun()
 
-    if "vision_rows" not in st.session_state:
-        _set_rows(_empty_rows(), [])
-    edited = openings_editor(st.session_state.vision_rows,
-                             f"vision_editor_{st.session_state.vision_editor_version}")
-    with photo_place.container():
-        st.image(_draw_wall(straight, edited, wall), width="stretch",
-                 caption=t("Your wall, straightened. Red boxes need no sheet."))
-        st.html("<span></span>")                                    # replaces the moving light
-    if beams_joined(edited, wall_w, wall_h) is not None:
-        st.button(t("Stop the sheets below the beams"), key="vision_join", icon=":material/horizontal_rule:",
-                  on_click=lambda: _set_rows(beams_joined(edited, wall_w, wall_h), []),
-                  help=t("One straight cut below all the beams needs far fewer pieces than cutting around each one."))
-    st.info(t("AI sizes are estimates. Measure each opening with a tape and correct the numbers before you confirm."))
 
-    if not _rows_ok(edited, wall_w, wall_h):
-        st.error(t("Every opening needs a type and a size above zero, and must fit inside the wall."))
-        return None
-    openings = to_openings(edited, st.session_state.get("vision_ai_confidence"))
-    if not openings:
-        st.info(t("No openings yet. Press **Find openings with AI**, or add at least one row in the table."))
-    if st.button(t("Confirm openings"), key="vision_confirm", disabled=not openings, icon=":material/check:"):
-        st.session_state.vision_confirmed = openings
-    if not openings or st.session_state.get("vision_confirmed") != openings:
-        return None                     # not confirmed yet, or changed since then
-    st.success(t("{n} opening(s) confirmed.", n=len(openings)))
-    return openings
+def _look_again() -> None:
+    st.session_state.vision_look = True
+
+
+def _start_adding(kind: str) -> None:
+    st.session_state.vision_adding = {"type": kind, "from": None}
+    things.pick("photo", None)
+
+
+def _stop_adding() -> None:
+    st.session_state.pop("vision_adding", None)
+
+
+def tapped(x: float, y: float, wall: dict) -> None:
+    """A tap on the photo, in wall inches from the bottom-left: mark a new thing, or pick the one under the finger."""
+    state = st.session_state
+    adding = state.get("vision_adding")
+    if adding and adding["from"] is None:
+        state.vision_adding = {**adding, "from": (x, y)}
+        return
+    if adding:
+        (x0, y0), half = adding["from"], lambda v: round(v * 2) / 2
+        left, floor = half(min(x, x0)), half(min(y, y0))
+        width, height = max(1.0, half(abs(x - x0))), max(1.0, half(abs(y - y0)))    # a shelf can be very thin
+        width, height = min(width, wall["width"]), min(height, wall["height"])
+        things.add("photo", adding["type"], (min(left, wall["width"] - width), min(floor, wall["height"] - height), width, height))
+        _stop_adding()
+        return
+    near = 0.015 * max(wall["width"], wall["height"])
+    under = [c for c in things.items("photo") if c["x"] - near <= x <= c["x"] + c["width"] + near
+             and c["y"] - near <= y <= c["y"] + c["height"] + near]
+    things.pick("photo", min(under, key=lambda c: c["width"] * c["height"])["id"] if under else None)
+
+
+def _photo_with_boxes(wall: dict) -> None:
+    state = st.session_state
+    adding = state.get("vision_adding")
+    picture = draw_boxes(state.vision_straight, things.items("photo"), wall, things.picked("photo"))
+    if adding and adding["from"]:
+        x, y = adding["from"][0] / wall["width"] * picture.width, (1 - adding["from"][1] / wall["height"]) * picture.height
+        ImageDraw.Draw(picture).ellipse((x - 16, y - 16, x + 16, y + 16), fill=_TAPE, outline=_INK, width=4)
+    picture.thumbnail((1200, 1200))
+    with st.container(key="wall_photo"):
+        tap = streamlit_image_coordinates(picture, width="stretch", image_format="JPEG", key="vision_tap_photo",
+                                          cursor="crosshair" if adding else "pointer")
+    if tap and tap.get("width") and tap.get("height") and tap.get("unix_time") != state.get("vision_tap"):
+        state.vision_tap = tap["unix_time"]
+        tapped(tap["x"] / tap["width"] * wall["width"], (1 - tap["y"] / tap["height"]) * wall["height"], wall)
+        st.rerun()
+
+
+def _check(wall: dict) -> list | None:
+    """The boxes on the photo, next to the list of things."""
+    state = st.session_state
+    found, adding = things.items("photo"), state.get("vision_adding")
+    picture, side = st.columns([1.35, 1], gap="large")
+    with picture:
+        if adding:
+            label = t(SHORT[adding["type"]])
+            say = (t("Adding: <b>{name}</b>. Tap one corner of it on the photo.", name=label) if adding["from"] is None else
+                   t("Now tap the <b>opposite corner</b> of it."))
+            show(f'<div class="sw-corner"><p>{say}</p></div>')
+        _photo_with_boxes(wall)
+    with side:
+        if adding:
+            st.button(t("Cancel"), key="vision_cancel", on_click=_stop_adding, icon=":material/close:")
+            return None
+        st.html(f'<h3 class="sw-side">{t("{n} found on your wall", n=len(found)) if found else t("Nothing marked yet")}</h3>'
+                f'<p class="sw-lead">{t("Tap a box on the photo, or a name here, to check its size.") if found else t("Let the AI look again, or add things yourself.")}</p>')
+        things.item_list("photo")
+        things.item_panel("photo", wall)
+        with st.container(horizontal=True, gap="small"):
+            with st.popover(t("Add something it missed"), icon=":material/add:"):
+                st.write(t("What did it miss?"))
+                things.type_buttons("photo", _start_adding)
+            st.button(t("Look again with AI"), key="vision_again", on_click=_look_again, icon=":material/search:")
+        joined = things.beams_joined(found, wall["width"], wall["height"])
+        if joined:
+            st.button(t("Stop the sheets below the beams"), key="vision_join", icon=":material/horizontal_rule:",
+                      on_click=things.load, args=("photo", joined),
+                      help=t("One straight cut below all the beams needs far fewer pieces than cutting around each one."))
+    with picture:
+        notes = [message(n) for n in [*(state.get("vision_photo_notes") or []), *(state.get("vision_questions") or [])]]
+        if notes:
+            st.html(f'<div class="sw-warn"><p>{t("Please check")}</p><ul>'
+                    + "".join(f"<li>{escape(n)}</li>" for n in dict.fromkeys(notes)) + "</ul></div>")
+    wrong = things.problems("photo", wall)
+    for text in wrong:
+        side.error(text)
+    return things.to_openings("photo") if found and not wrong else None

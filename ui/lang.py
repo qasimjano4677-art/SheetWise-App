@@ -16,25 +16,14 @@ URDU = {
     # header and steps
     "Know how many wall sheets to buy, and exactly where to cut them":
         "جانیں کہ دیوار کے لیے کتنی شیٹیں خریدنی ہیں اور انہیں کہاں سے کاٹنا ہے",
-    "Take a photo of your wall. SheetWise plans around the doors and windows, so less sheet goes to waste.":
-        "اپنی دیوار کی تصویر لیں۔ SheetWise دروازوں اور کھڑکیوں کو چھوڑ کر پلان بناتا ہے، تاکہ شیٹ کم ضائع ہو۔",
     "Start with my wall": "اپنی دیوار سے شروع کریں",
-    "Wall and sheet": "دیوار اور شیٹ",
-    "Openings": "خالی جگہیں",
     "Cutting plan": "کٹنگ پلان",
     "Door": "دروازہ", "Window": "کھڑکی", "AC": "اے سی", "Switchboard": "سوئچ بورڈ", "Rack or shelf": "شیلف",
-    "Beam": "بیم", "Other": "دیگر",
+    "Beam": "بیم", "Mirror": "آئینہ", "Other": "دیگر",
     "A 10 × 8 ft wall": "10 × 8 فٹ کی دیوار",
     "Sheet {n}": "شیٹ {n}",
-    "AI is off because no API key has been added. You can still type or edit the openings, and get the full cutting plan and PDF.":
-        "اے آئی بند ہے کیونکہ کوئی API key شامل نہیں۔ آپ پھر بھی خالی جگہیں خود لکھ کر مکمل کٹنگ پلان اور PDF لے سکتے ہیں۔",
     # step 1
-    "Measure the wall, then choose the sheet that your market sells.": "دیوار ناپیں، پھر وہ شیٹ چنیں جو آپ کی مارکیٹ میں ملتی ہے۔",
-    "Wall width: feet": "دیوار کی چوڑائی: فٹ",
-    "Wall height: feet": "دیوار کی اونچائی: فٹ",
-    "and inches": "اور انچ",
     "Material": "میٹیریل",
-    "Sheet size in your market": "مارکیٹ میں شیٹ کا سائز",
     "Other size": "کوئی اور سائز",
     "4 × 8 ft": "4 × 8 فٹ", "4 × 10 ft": "4 × 10 فٹ", "3 × 8 ft": "3 × 8 فٹ", "2 × 8 ft": "2 × 8 فٹ",
     "Sheet width (inches)": "شیٹ کی چوڑائی (انچ)",
@@ -45,7 +34,6 @@ URDU = {
     "0.0625 in (thin blade)": "0.0625 انچ (باریک بلیڈ)",
     "0.1875 in (thick blade)": "0.1875 انچ (موٹا بلیڈ)",
     "0 (knife or score-and-snap)": "0 (کٹر یا چاقو)",
-    "Pieces can be turned sideways": "ٹکڑے گھما کر کاٹے جا سکتے ہیں",
     "Tick this only if the sheet is plain, with no pattern or grain direction.":
         "صرف تب چنیں جب شیٹ سادہ ہو اور اس پر کوئی ڈیزائن یا لکیریں نہ ہوں۔",
     "Without a plan: {n} full sheets": "پلان کے بغیر: {n} پوری شیٹیں",
@@ -53,68 +41,30 @@ URDU = {
     "Enter the wall's width and height to continue.": "آگے بڑھنے کے لیے دیوار کی چوڑائی اور اونچائی لکھیں۔",
     "{size} wide": "چوڑائی {size}", "{size} high": "اونچائی {size}",
     # step 2
-    "Doors, windows and other openings": "دروازے، کھڑکیاں اور دوسری خالی جگہیں",
-    "Mark every part of the wall that needs no sheet.": "دیوار کے ہر اس حصے پر نشان لگائیں جہاں شیٹ نہیں لگنی۔",
-    "How do you want to add them?": "آپ انہیں کیسے شامل کرنا چاہتے ہیں؟",
-    "Use a wall photo": "دیوار کی تصویر سے",
     "Type the sizes": "سائز خود لکھیں",
-    "Add one row for each door, window, AC, switchboard, shelf or beam. All sizes are in inches.":
-        "ہر دروازے، کھڑکی، اے سی، سوئچ بورڈ، شیلف یا بیم کے لیے ایک قطار بنائیں۔ تمام سائز انچ میں ہیں۔",
-    "This is a plain wall with nothing on it": "یہ سادہ دیوار ہے، اس پر کچھ نہیں",
-    "Add at least one opening to continue.": "آگے بڑھنے کے لیے کم از کم ایک خالی جگہ شامل کریں۔",
-    "Fill in every box in the row to continue.": "آگے بڑھنے کے لیے قطار کے تمام خانے بھریں۔",
-    "Row {n}: width and height must be above zero.": "قطار {n}: چوڑائی اور اونچائی صفر سے زیادہ ہونی چاہیے۔",
-    "Row {n} goes past the edge of the wall. Check the numbers.": "قطار {n} دیوار کے کنارے سے باہر جا رہی ہے۔ نمبر دوبارہ دیکھیں۔",
     "Your wall": "آپ کی دیوار",
     "Photo": "تصویر", "Upload a photo": "تصویر اپ لوڈ کریں", "Use the camera": "کیمرا استعمال کریں",
     "Upload a wall photo": "دیوار کی تصویر اپ لوڈ کریں", "Take a photo": "تصویر کھینچیں",
-    "Stand back so that all 4 corners of the wall are in the photo.": "پیچھے ہٹ کر تصویر لیں تاکہ دیوار کے چاروں کونے نظر آئیں۔",
     "Could not read this photo: {error}": "یہ تصویر نہیں کھل سکی: {error}",
     "Tap the <b>{corner}</b> corner of the wall ({n} of 4)": "دیوار کا <b>{corner}</b> کونا دبائیں (4 میں سے {n})",
     "top-left": "اوپر بائیں", "top-right": "اوپر دائیں", "bottom-right": "نیچے دائیں", "bottom-left": "نیچے بائیں",
     "Mark corners again": "کونے دوبارہ لگائیں", "Use another photo": "دوسری تصویر لیں",
     "Those 4 points do not make a proper wall shape. Press **Mark corners again**.":
         "یہ 4 نقطے دیوار کی صحیح شکل نہیں بناتے۔ **کونے دوبارہ لگائیں** دبائیں۔",
-    "Find openings with AI": "اے آئی سے خالی جگہیں ڈھونڈیں",
-    "Looking for doors, windows, shelves, beams and more...": "دروازے، کھڑکیاں، شیلف، بیم اور باقی چیزیں ڈھونڈ رہے ہیں...",
-    "AI found no openings. Add any that it missed in the table.": "اے آئی کو کچھ نہیں ملا۔ جو رہ گیا ہو اسے ٹیبل میں خود شامل کریں۔",
-    "Your wall, straightened. Red boxes need no sheet.": "آپ کی دیوار، سیدھی کی ہوئی۔ سرخ خانوں میں شیٹ نہیں لگے گی۔",
-    "AI sizes are estimates. Measure each opening with a tape and correct the numbers before you confirm.":
-        "اے آئی کے سائز اندازے ہیں۔ تصدیق سے پہلے ہر جگہ فیتے سے ناپیں اور نمبر درست کریں۔",
-    "Every opening needs a type and a size above zero, and must fit inside the wall.":
-        "ہر خالی جگہ کی قسم اور سائز لکھیں۔ سائز صفر سے زیادہ ہو اور دیوار کے اندر ہو۔",
-    "No openings yet. Press **Find openings with AI**, or add at least one row in the table.":
-        "ابھی کوئی خالی جگہ نہیں۔ **اے آئی سے خالی جگہیں ڈھونڈیں** دبائیں، یا ٹیبل میں کم از کم ایک قطار شامل کریں۔",
-    "Confirm openings": "خالی جگہوں کی تصدیق کریں",
-    "{n} opening(s) confirmed.": "{n} خالی جگہوں کی تصدیق ہو گئی۔",
     "Stop the sheets below the beams": "شیٹیں بیم کے نیچے ختم کریں",
     "One straight cut below all the beams needs far fewer pieces than cutting around each one.":
         "تمام بیم کے نیچے ایک سیدھا کٹ لگانے سے ہر بیم کے گرد کاٹنے کی نسبت بہت کم ٹکڑے بنتے ہیں۔",
-    "Beam also means a ceiling design that comes down over the wall.": "بیم میں چھت کا وہ ڈیزائن بھی شامل ہے جو دیوار پر نیچے آتا ہو۔",
     "Type": "قسم", "From left": "بائیں سے", "From floor": "فرش سے", "Width": "چوڑائی", "Height": "اونچائی",
-    "Distance from the wall's left edge, in inches": "دیوار کے بائیں کنارے سے فاصلہ، انچ میں",
-    "Distance from the floor, in inches. A door is usually 0.": "فرش سے فاصلہ، انچ میں۔ دروازہ عموماً 0 ہوتا ہے۔",
-    "Width of the opening, in inches": "خالی جگہ کی چوڑائی، انچ میں",
-    "Height of the opening, in inches": "خالی جگہ کی اونچائی، انچ میں",
     # step 3
-    "Finish step 2 first. Your plan will appear here.": "پہلے مرحلہ 2 مکمل کریں۔ آپ کا پلان یہاں نظر آئے گا۔",
-    "Finish step 2 first.": "پہلے مرحلہ 2 مکمل کریں۔",
-    "Make my cutting plan": "میرا کٹنگ پلان بنائیں",
     "Working on your plan...": "آپ کا پلان بن رہا ہے...",
     "**Rules agent:** reading the {material} installation guides": "**رولز ایجنٹ:** {material} لگانے کی گائیڈز پڑھ رہا ہے",
     "Found {n} rules, each with its source.": "{n} اصول ملے، ہر ایک کا حوالہ موجود ہے۔",
     "**Planner agent:** trying different ways to cut the sheets": "**پلانر ایجنٹ:** شیٹیں کاٹنے کے مختلف طریقے آزما رہا ہے",
-    "Checked {checked} plans and rejected {rejected}. Best plan: {sheets} sheet(s).":
-        "{checked} پلان چیک کیے، {rejected} رد کیے۔ بہترین پلان: {sheets} شیٹیں۔",
-    "Your plan is ready": "آپ کا پلان تیار ہے",
     "AI did not answer, so the plan was explained without it. ({error})": "اے آئی نے جواب نہیں دیا، اس لیے پلان اس کے بغیر سمجھایا گیا۔ ({error})",
-    "You changed something. Press **Make my cutting plan** again to update the plan.":
-        "آپ نے کچھ بدلا ہے۔ پلان اپ ڈیٹ کرنے کے لیے **میرا کٹنگ پلان بنائیں** دوبارہ دبائیں۔",
     "Plan": "پلان",
     "{sheets} sheets, {pieces} pieces, {joints} of joints": "{sheets} شیٹیں، {pieces} ٹکڑے، {joints} جوڑ",
     "(recommended)": "(بہترین)",
     "Fewer pieces means less cutting and fewer joints on the wall.": "کم ٹکڑوں کا مطلب ہے کم کٹائی اور دیوار پر کم جوڑ۔",
-    "{material} rules and sources": "{material} کے اصول اور حوالے",
     # result
     "Buy {n} sheets": "{n} شیٹیں خریدیں", "Buy 1 sheet": "1 شیٹ خریدیں",
     "That is {n} sheets fewer than covering the wall with full sheets.": "یہ پوری شیٹیں لگانے سے {n} شیٹیں کم ہیں۔",
@@ -144,12 +94,8 @@ URDU = {
     "From sheet's left": "شیٹ کے بائیں سے", "From sheet's bottom": "شیٹ کے نیچے سے", "From wall's left": "دیوار کے بائیں سے",
     "Turned sideways": "گھمایا ہوا", "Yes": "ہاں", "No": "نہیں",
     "{n} pieces. All sizes are in inches.": "{n} ٹکڑے۔ تمام سائز انچ میں ہیں۔",
-    "**Measure again before you cut.** 17.25 in means 17 and a quarter inches (17 inches and 2 soot). If a step is not "
-    "clear, ask below.":
-        "**کاٹنے سے پہلے دوبارہ ناپیں۔** 17.25 انچ کا مطلب ہے سوا سترہ انچ (17 انچ اور 2 سوت)۔ کوئی مرحلہ سمجھ نہ آئے تو نیچے پوچھیں۔",
     "Language": "زبان",
     # ask
-    "Ask about your plan": "اپنے پلان کے بارے میں پوچھیں",
     "Type your question, or press the microphone and speak in Urdu or English. You can ask about any step, size, piece or "
     "installation rule.":
         "سوال لکھیں، یا مائیک دبا کر اردو یا انگریزی میں بولیں۔ آپ کسی بھی مرحلے، سائز، ٹکڑے یا اصول کے بارے میں پوچھ سکتے ہیں۔",
@@ -173,16 +119,206 @@ URDU = {
         "ہر خالی جگہ فیتے سے دوبارہ ناپیں۔ تصویر والے سائز اندازے ہیں۔",
     "Switch off the power before you work near a switchboard.": "سوئچ بورڈ کے قریب کام سے پہلے بجلی بند کریں۔",
     "Keep the leftover pieces. They can cover small gaps on the next wall.": "بچے ہوئے ٹکڑے سنبھال لیں۔ یہ اگلی دیوار پر کام آ سکتے ہیں۔",
-    "Progress": "پیش رفت",
+    # added for the step-by-step pages
+    'Covering a wall with PVC or WPC panels? SheetWise plans around the doors and windows, so less sheet goes to waste.':
+        'دیوار پر PVC یا WPC پینل لگا رہے ہیں؟ SheetWise دروازوں اور کھڑکیوں کو چھوڑ کر پلان بناتا ہے، تاکہ شیٹ کم ضائع ہو۔',
+    'How it works':
+        'یہ کیسے کام کرتا ہے',
+    'Measure the wall':
+        'دیوار ناپیں',
+    'Type its width and height, and choose the sheet your shop sells.':
+        'چوڑائی اور اونچائی لکھیں، اور وہ شیٹ چنیں جو دکان پر ملتی ہے۔',
+    'AI marks the doors, windows and shelves. You check the sizes.':
+        'اے آئی دروازوں، کھڑکیوں اور شیلفوں پر نشان لگاتا ہے۔ آپ سائز چیک کرتے ہیں۔',
+    'Buy and cut':
+        'خریدیں اور کاٹیں',
+    'See how many sheets to buy and where to cut each one. Save it as a PDF.':
+        'دیکھیں کتنی شیٹیں خریدنی ہیں اور ہر شیٹ کہاں سے کاٹنی ہے۔ PDF محفوظ کریں۔',
+    'Wall':
+        'دیوار',
+    'On the wall':
+        'دیوار پر کیا ہے',
+    'Back':
+        'واپس',
+    'How big is your wall?':
+        'آپ کی دیوار کتنی بڑی ہے؟',
+    'Measure the whole wall with a tape, from one side to the other and from the floor to the ceiling. Include the doors and windows.':
+        'پوری دیوار فیتے سے ناپیں، ایک طرف سے دوسری طرف تک اور فرش سے چھت تک۔ دروازے اور کھڑکیاں بھی شامل کریں۔',
+    'Width, side to side':
+        'چوڑائی، ایک طرف سے دوسری طرف تک',
+    'Height, floor to ceiling':
+        'اونچائی، فرش سے چھت تک',
+    'Feet':
+        'فٹ',
+    'Inches':
+        'انچ',
+    'The person is 5 ft 6 in tall. If your wall looks wrong beside them, check the numbers.':
+        'تصویر میں شخص کا قد 5 فٹ 6 انچ ہے۔ اگر دیوار اس کے ساتھ ٹھیک نہ لگے تو نمبر دوبارہ دیکھیں۔',
+    'Next: choose the sheet':
+        'آگے: شیٹ چنیں',
+    'Next: what is on the wall':
+        'آگے: دیوار پر کیا ہے',
+    'Which sheet will you buy?':
+        'آپ کون سی شیٹ خریدیں گے؟',
+    'These are the panels that cover the wall. Ask your shop which ones they have.':
+        'یہ وہ پینل ہیں جو دیوار پر لگتے ہیں۔ دکان سے پوچھیں کہ ان کے پاس کون سے ہیں۔',
+    'Plastic sheet. Light, and water does not harm it. Good for kitchens, bathrooms and damp walls.':
+        'پلاسٹک کی شیٹ۔ ہلکی ہوتی ہے اور پانی سے خراب نہیں ہوتی۔ کچن، باتھ روم اور نمی والی دیوار کے لیے اچھی ہے۔',
+    'Wood powder mixed with plastic. Stronger and heavier, and looks like wood. Good for living rooms and shops.':
+        'لکڑی کا برادہ اور پلاسٹک ملا کر بنتی ہے۔ زیادہ مضبوط اور بھاری ہوتی ہے اور لکڑی جیسی لگتی ہے۔ ڈرائنگ روم اور دکان کے لیے اچھی ہے۔',
+    'I am not sure':
+        'مجھے معلوم نہیں',
+    'No problem. The number of sheets and the cuts are the same for both.':
+        'کوئی بات نہیں۔ شیٹوں کی تعداد اور کٹ دونوں کے لیے ایک جیسے ہیں۔',
+    'PVC':
+        'PVC (پلاسٹک)',
+    'WPC':
+        'WPC (لکڑی اور پلاسٹک)',
+    'Size of one sheet':
+        'ایک شیٹ کا سائز',
+    'Common':
+        'سب سے عام',
+    'For high walls':
+        'اونچی دیوار کے لیے',
+    'Narrow':
+        'کم چوڑی',
+    'Very narrow':
+        'بہت کم چوڑی',
+    'Type it':
+        'خود لکھیں',
+    'Saw and pattern (you can skip this)':
+        'آری اور ڈیزائن (اسے چھوڑ سکتے ہیں)',
+    'My sheet is plain, so pieces can be turned sideways':
+        'میری شیٹ سادہ ہے، اس لیے ٹکڑے گھمائے جا سکتے ہیں',
+    'Next, we leave out the doors and windows to try to save sheets.':
+        'اگلے مرحلے میں دروازے اور کھڑکیاں نکال کر شیٹیں بچانے کی کوشش ہوگی۔',
+    'What is on your wall?':
+        'آپ کی دیوار پر کیا کیا ہے؟',
+    'Doors, windows, mirrors, shelves and similar things need no sheet, so we plan around them.':
+        'دروازے، کھڑکی، آئینے، شیلف اور ایسی چیزوں کی جگہ شیٹ نہیں لگتی، اس لیے پلان انہیں چھوڑ کر بنتا ہے۔',
+    'Use a photo':
+        'تصویر استعمال کریں',
+    'AI finds the doors, windows and shelves for you. You only check them.':
+        'اے آئی خود دروازے، کھڑکیاں اور شیلف ڈھونڈتا ہے۔ آپ صرف چیک کریں۔',
+    'Pick a door, window or shelf from a list and type its size.':
+        'فہرست سے دروازہ، کھڑکی یا شیلف چنیں اور اس کا سائز لکھیں۔',
+    'Plain wall':
+        'سادہ دیوار',
+    'Nothing is on the wall, so sheets cover all of it.':
+        'دیوار پر کچھ نہیں، اس لیے شیٹیں پوری دیوار پر لگیں گی۔',
+    'My wall is plain':
+        'میری دیوار سادہ ہے',
+    'AI is off because no API key has been added. Choose **Type the sizes** to get the full plan and PDF.':
+        'اے آئی بند ہے کیونکہ کوئی API key شامل نہیں۔ مکمل پلان اور PDF کے لیے **سائز خود لکھیں** چنیں۔',
+    'Choose another way':
+        'دوسرا طریقہ چنیں',
+    'A plain wall. Sheets will cover all of it.':
+        'سادہ دیوار۔ شیٹیں پوری دیوار پر لگیں گی۔',
+    'Before you go on, measure each thing with a tape and correct its numbers. Sizes from a photo are only estimates.':
+        'آگے بڑھنے سے پہلے ہر چیز فیتے سے ناپیں اور اس کے نمبر درست کریں۔ تصویر والے سائز صرف اندازے ہیں۔',
+    'Sizes are correct, make my plan':
+        'سائز درست ہیں، پلان بنائیں',
+    'Make my plan':
+        'پلان بنائیں',
+    'Tap what you have on the wall':
+        'جو چیز دیوار پر ہے اسے دبائیں',
+    'It is added with its usual size. Then type your own size.':
+        'وہ عام سائز کے ساتھ شامل ہو جائے گی۔ پھر اپنا سائز لکھیں۔',
+    'On your wall: {n}':
+        'آپ کی دیوار پر: {n}',
+    'You have not chosen a material yet, so these are the rules for PVC.':
+        'آپ نے ابھی میٹیریل نہیں چنا، اس لیے یہ PVC کے اصول ہیں۔',
+    'Ask a question':
+        'سوال پوچھیں',
+    'Fixing rules':
+        'لگانے کے اصول',
+    'Checked {checked} plans and rejected {rejected}.':
+        '{checked} پلان چیک کیے، {rejected} رد کیے۔',
+    'Plan another wall':
+        'نئی دیوار کا پلان',
+    '{name}: the width and height must be above zero.':
+        '{name}: چوڑائی اور اونچائی صفر سے زیادہ ہونی چاہیے۔',
+    '{name} goes past the edge of the wall. Make it smaller or move it.':
+        '{name} دیوار کے کنارے سے باہر جا رہا ہے۔ اسے چھوٹا کریں یا جگہ بدلیں۔',
+    'What is it?':
+        'یہ کیا ہے؟',
+    'Width (inches)':
+        'چوڑائی (انچ)',
+    'Height (inches)':
+        'اونچائی (انچ)',
+    'From the left wall edge':
+        'دیوار کے بائیں کنارے سے',
+    'Up from the floor':
+        'فرش سے اوپر',
+    "Distance from the wall's left edge to this thing, in inches.":
+        'دیوار کے بائیں کنارے سے اس چیز تک کا فاصلہ، انچ میں۔',
+    'Distance from the floor to the bottom of this thing, in inches. A door is usually 0.':
+        'فرش سے اس چیز کے نچلے حصے تک کا فاصلہ، انچ میں۔ دروازہ عموماً 0 ہوتا ہے۔',
+    'Add another one like this':
+        'ایسی ہی ایک اور شامل کریں',
+    'Remove':
+        'ہٹائیں',
+    'A good photo':
+        'اچھی تصویر',
+    'Show the whole wall, with all 4 corners.':
+        'پوری دیوار اور اس کے چاروں کونے نظر آئیں۔',
+    'Stand in front of its middle.':
+        'دیوار کے بیچ کے سامنے کھڑے ہوں۔',
+    'Turn the lights on.':
+        'لائٹ جلا لیں۔',
+    'Looking for doors, windows, mirrors, shelves and more. This takes a few seconds...':
+        'دروازے، کھڑکیاں، آئینے، شیلف اور باقی چیزیں ڈھونڈ رہے ہیں۔ چند سیکنڈ لگیں گے...',
+    'AI found nothing on this wall. Add anything that it missed.':
+        'اے آئی کو اس دیوار پر کچھ نہیں ملا۔ جو رہ گیا ہو اسے خود شامل کریں۔',
+    'Adding: <b>{name}</b>. Tap one corner of it on the photo.':
+        '<b>{name}</b> شامل کر رہے ہیں۔ تصویر پر اس کا ایک کونا دبائیں۔',
+    'Now tap the <b>opposite corner</b> of it.':
+        'اب اس کا <b>سامنے والا کونا</b> دبائیں۔',
+    'Cancel':
+        'منسوخ کریں',
+    '{n} found on your wall':
+        'دیوار پر {n} چیزیں ملیں',
+    'Nothing marked yet':
+        'ابھی کوئی نشان نہیں',
+    'Tap a box on the photo, or a name here, to check its size.':
+        'سائز دیکھنے کے لیے تصویر پر کوئی خانہ یا یہاں کوئی نام دبائیں۔',
+    'Let the AI look again, or add things yourself.':
+        'اے آئی سے دوبارہ ڈھونڈوائیں، یا خود چیزیں شامل کریں۔',
+    'Add something it missed':
+        'جو رہ گیا اسے شامل کریں',
+    'What did it miss?':
+        'کیا رہ گیا ہے؟',
+    'Look again with AI':
+        'اے آئی سے دوبارہ ڈھونڈیں',
+    'Please check':
+        'یہ دیکھ لیں',
+    'Piece {n} of {total}':
+        'ٹکڑا {n} (کل {total})',
+    'Previous piece':
+        'پچھلا ٹکڑا',
+    'Next piece':
+        'اگلا ٹکڑا',
+    'All steps in one list':
+        'تمام مراحل ایک فہرست میں',
+    'Cut piece by piece':
+        'ایک ایک ٹکڑا کاٹیں',
+    '1. Cut it from sheet {n} of {total}':
+        '1. اسے شیٹ {n} سے کاٹیں (کل {total})',
+    '2. Fix it here on the wall':
+        '2. اسے دیوار پر یہاں لگائیں',
+    'Without a plan':
+        'پلان کے بغیر',
+    '**Measure again before you cut.** 17.25 in means 17 and a quarter inches (17 inches and 2 soot).':
+        '**کاٹنے سے پہلے دوبارہ ناپیں۔** 17.25 انچ کا مطلب ہے سوا سترہ انچ (17 انچ اور 2 سوت)۔',
 }
 
 _THING = {"AC": "اے سی", "ac": "اے سی", "switchboard": "سوئچ بورڈ", "door": "دروازہ", "window": "کھڑکی", "rack": "شیلف",
-          "beam": "بیم", "other": "دوسری چیز"}
+          "beam": "بیم", "mirror": "آئینہ", "other": "دوسری چیز"}
 _PLACE = {"top": "اوپر", "middle": "درمیان", "bottom": "نیچے", "left": "بائیں", "center": "بیچ", "right": "دائیں"}
-_QUESTION = {"a door": "دروازہ", "a window": "کھڑکی", "an AC": "اے سی", "a switchboard": "سوئچ بورڈ", "a rack or shelf": "شیلف",
+_QUESTION = {"a door": "دروازہ", "a window": "کھڑکی", "a mirror": "آئینہ", "an AC": "اے سی", "a switchboard": "سوئچ بورڈ", "a rack or shelf": "شیلف",
              "a beam or ceiling design": "بیم یا چھت کا ڈیزائن", "something that needs no panel": "ایسی جگہ جہاں شیٹ نہیں لگنی"}
 
-_MANY = {"beams": "بیم", "ACs": "اے سی", "shelves": "شیلفیں", "switchboards": "سوئچ بورڈ", "windows": "کھڑکیاں",
+_MANY = {"beams": "بیم", "ACs": "اے سی", "shelves": "شیلفیں", "switchboards": "سوئچ بورڈ", "windows": "کھڑکیاں", "mirrors": "آئینے",
          "doors": "دروازے"}
 
 # Notes and errors written by the engine and the agents.
@@ -193,7 +329,7 @@ _MESSAGES = [
      lambda m: "سوئچ بورڈ کے قریب پینل کاٹنے یا لگانے سے پہلے بجلی بند کریں اور الیکٹریشن سے پوچھیں۔"),
     (r"The openings cover the whole wall.*", lambda m: "خالی جگہیں پوری دیوار پر ہیں، اس لیے شیٹ کی ضرورت نہیں۔"),
     (r"This wall gives no sheet saving.*", lambda m: "اس دیوار پر شیٹ نہیں بچتی، کیونکہ شیٹ پوری ہی ملتی ہے۔"),
-    (r"This plan needs more sheets than the rough method.*",
+    (r"This plan needs more sheets than covering.*",
      lambda m: "بلیڈ کے ضائع حصے کی وجہ سے اس پلان میں عام طریقے سے زیادہ شیٹیں لگتی ہیں۔ یہاں پوری شیٹیں لگانا بہتر ہے۔"),
     (r"(\d+) piece\(s\) are thinner than 2 inches.*", lambda m: f"{m[1]} ٹکڑے 2 انچ سے پتلے ہیں۔ انہیں آہستہ اور احتیاط سے کاٹیں۔"),
     (r"Some pieces are turned sideways.*", lambda m: "کچھ ٹکڑے شیٹ پر گھما کر رکھے گئے ہیں۔ ایسا صرف سادہ شیٹ کے ساتھ کریں۔"),
@@ -234,7 +370,7 @@ def urdu() -> bool:
 
 # Choices with translated options. The browser remembers the option text, so each language needs
 # its own widget; change_language() carries the chosen value over.
-CHOICES = ("sheet_size", "blade", "how", "vision_source", "chosen_plan", "ask_language")
+CHOICES = ("material", "sheet_size", "blade", "how", "vision_source", "chosen_plan", "ask_language")
 
 
 def choice_key(name: str) -> str:

@@ -14,7 +14,7 @@ from output.drawings import PALETTE, _leftovers, _piece_size_on_sheet
 from ui.lang import size as feet, t
 
 INK, STOP = "#17233B", "#C8372A"
-SHORT = {"door": "Door", "window": "Window", "ac": "AC", "switchboard": "Switchboard", "rack": "Rack or shelf",
+SHORT = {"door": "Door", "window": "Window", "mirror": "Mirror", "ac": "AC", "switchboard": "Switchboard", "rack": "Rack or shelf",
          "beam": "Beam", "other": "Other"}
 LETTER = 0.6            # width of one letter compared with the text size
 PHONE = 1.3             # style.css makes the text this much bigger on phones
@@ -72,12 +72,25 @@ def _piece(piece: dict, index: int, x, y, w, h, fs, stroke) -> str:
             + _label(x, y, w, h, [name, size], fs) + "</g>")
 
 
-def wall_svg(wall: dict, openings: list[dict] | None = None, plan: dict | None = None, sheet: dict | None = None) -> str:
-    """The wall to scale. With a plan it shows the pieces, with a sheet it shows full sheets side by side."""
+def _person(x: float, floor: float, height: float = 66) -> str:
+    """A person 5 ft 6 in tall, to compare the wall with."""
+    k = height / 66
+    return (f'<g transform="translate({_n(x)} {_n(floor)}) scale({_n(k)})" fill="#A9B4C6"><circle cx="0" cy="-60" r="6"/>'
+            '<path d="M-9 -47Q-9 -52 -4 -52H4Q9 -52 9 -47V-25Q9 -22.500 6.500 -22.500H6V-2Q6 0 4 0H1.800Q.6 0 .6 -1.500V-20H-.6V-1.500'
+            'Q-.6 0 -1.800 0H-4Q-6 0 -6 -2V-22.500H-6.500Q-9 -22.500 -9 -25Z"/></g>')
+
+
+def wall_svg(wall: dict, openings: list[dict] | None = None, plan: dict | None = None, sheet: dict | None = None,
+             person: bool = False, chosen: int | None = None, name: str = "") -> str:
+    """The wall to scale. With a plan it shows the pieces, with a sheet it shows full sheets side by side.
+
+    chosen is the place in openings of the thing being changed. It is yellow and shows its distances.
+    name keeps the stripes apart when one page shows the same wall twice.
+    """
     W, H = float(wall["width"]), float(wall["height"])
     fs = max(W, H * 1.1) / (42 if plan else 33)
     pad = fs * 2.6
-    hatch = f"stop-{int(W * 16)}-{int(H * 16)}-{'p' if plan else 's' if sheet else 'o'}"
+    hatch = f"stop-{int(W * 16)}-{int(H * 16)}-{'p' if plan else 's' if sheet else 'o'}{name}"
     body = _hatch(hatch, fs * 0.9, "#E9B3AC") + _rect(0, 0, W, H, fill="#fff")
     if sheet:
         sw, sh = float(sheet["width"]), float(sheet["height"])
@@ -92,7 +105,7 @@ def wall_svg(wall: dict, openings: list[dict] | None = None, plan: dict | None =
     for index, p in enumerate((plan or {}).get("pieces", [])):
         w, h = float(p["width"]), float(p["height"])
         body += _piece(p, index, float(p["wall_x"]), H - float(p["wall_y"]) - h, w, h, fs, fs * 0.1)
-    for o in openings or []:
+    for place, o in enumerate(openings or []):
         try:
             x, y, w, h = (float(o[k]) for k in ("x", "y", "width", "height"))
         except (TypeError, ValueError):
@@ -100,7 +113,18 @@ def wall_svg(wall: dict, openings: list[dict] | None = None, plan: dict | None =
         if not (math.isfinite(x) and math.isfinite(y) and w > 0 and h > 0):                   # also skips empty boxes in a new row
             continue
         top = H - y - h
-        body += _rect(x, top, w, h, fill=f"url(#{hatch})", stroke=STOP, stroke_width=_n(fs * 0.14))
+        on = place == chosen
+        body += _rect(x, top, w, h, fill="#FFE9A8" if on else f"url(#{hatch})", stroke="#E0A800" if on else STOP,
+                      stroke_width=_n(fs * (0.3 if on else 0.14)))
+        if on:                                                  # how far it is from the left edge and from the floor
+            far = f'stroke="{INK}" stroke-width="{_n(fs * 0.12)}" stroke-dasharray="{_n(fs * 0.4)} {_n(fs * 0.25)}"'
+            words = f'text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="{_n(fs * 0.45)}"'
+            if x > 0:
+                body += (f'<path d="M0 {_n(top + h / 2)}H{_n(x)}" {far}/>'
+                         f'<text x="{_n(x / 2)}" y="{_n(top + h / 2 - fs * 0.4)}" {words}>{inches(x)}</text>')
+            if y > 0:
+                body += (f'<path d="M{_n(x + w / 2)} {_n(top + h)}V{_n(H)}" {far}/>'
+                         f'<text x="{_n(x + w / 2)}" y="{_n(H - y / 2 + fs * 0.35)}" {words}>{inches(y)}</text>')
         name = t(SHORT.get(str(o.get("type")), "Other"))
         text = _label(x, top, w, h, [name, f"{inches(w)} × {inches(h)}"], fs, "stop")
         body += text.replace('class="stop"', f'class="stop" paint-order="stroke" stroke="#fff" stroke-width="{_n(fs * 0.45)}"')
@@ -113,7 +137,11 @@ def wall_svg(wall: dict, openings: list[dict] | None = None, plan: dict | None =
              f'M{_n(x)} 0V{_n(H)}M{_n(x - tick)} 0h{_n(2 * tick)}M{_n(x - tick)} {_n(H)}h{_n(2 * tick)}" {line} fill="none"/>'
              f'<text x="{_n(W / 2)}" y="{_n(y + fs * 1.4)}" text-anchor="middle">{t("{size} wide", size=feet(W))}</text>'
              f'<text transform="translate({_n(x - fs * 0.6)} {_n(H / 2)}) rotate(-90)" text-anchor="middle">{t("{size} high", size=feet(H))}</text>')
-    return _svg(W, H, (-pad, -fs * 0.3, W + pad + fs * 0.3, H + pad + fs * 0.6), fs, body,
+    room = 30 if person else 0
+    if person:
+        body += _person(W + 18, H)
+    return _svg(W, H, (-pad, min(-fs * 0.3, H - 70) if person else -fs * 0.3, W + pad + fs * 0.3 + room,
+                       max(H, 70 if person else 0) + pad + fs * 0.6), fs, body,
                 f"Wall, {feet(W)} wide and {feet(H)} high")
 
 
@@ -145,12 +173,12 @@ def _sheet_marks(plan: dict, number: int, big: float):
     return across, _marks(pick(starts_y, ends_y), lambda v: big * 1.05)
 
 
-def sheet_svg(plan: dict, number: int) -> str:
+def sheet_svg(plan: dict, number: int, name: str = "") -> str:
     """One sheet with its pieces, and the places to mark along its left and bottom edges."""
     sw, sh = float(plan["sheet"]["width"]), float(plan["sheet"]["height"])
     fs = max(sw / 15, sh / 34)
     big = fs * PHONE * 0.86
-    hatch = f"left-{int(sw * 16)}-{int(sh * 16)}-{number}"
+    hatch = f"left-{int(sw * 16)}-{int(sh * 16)}-{number}{name}"
     body = _hatch(hatch, fs * 0.8, "#D3D9DB") + _rect(0, 0, sw, sh, fill=f"url(#{hatch})")
     rects = []
     for index, p in enumerate(plan["pieces"]):
@@ -186,6 +214,15 @@ def sheet_svg(plan: dict, number: int) -> str:
     below = fs * (2.1 + rows_across * 1.25)
     return _svg(sw, sh, (-left, -fs * 0.6, sw + left + right, sh + fs * 0.6 + below), fs, body,
                 f"Sheet {number}, {feet(sw)} by {feet(sh)}")
+
+
+def one_piece(plan: dict, piece: dict) -> str:
+    """One piece on its sheet and on the wall, with all the others faded."""
+    name = escape(str(piece["id"]))
+    number, total = int(piece["sheet_no"]), int(plan["sheets_needed"])
+    return (f'<style>.one-{name} .pc:not(.pc-{name}){{opacity:.16}}</style><div class="sw-draw sw-one one-{name}">'
+            f'<figure><figcaption>{t("1. Cut it from sheet {n} of {total}", n=number, total=total)}</figcaption>{sheet_svg(plan, number, "one")}</figure>'
+            f'<figure><figcaption>{t("2. Fix it here on the wall")}</figcaption>{wall_svg(plan["wall"], plan["openings"], plan, name="one")}</figure></div>')
 
 
 def cutting_map(plan: dict) -> None:
@@ -235,3 +272,61 @@ def opening_show() -> str:
         body += f'<text x="{x}" y="108" text-anchor="middle">{text}</text>'
     return ('<div class="sw-show"><svg viewBox="-1 -1 256 113" role="img" aria-label="Five wall pieces moving from a wall '
             f'with a door and a window onto two sheets" xmlns="http://www.w3.org/2000/svg">{body}</svg></div>')
+
+
+# ------------------------------------------------------------------ small pictures that explain a step
+def _picture(body: str, label: str, box: str = "0 0 120 84") -> str:
+    return f'<svg class="sw-pic" viewBox="{box}" role="img" aria-label="{escape(label)}" xmlns="http://www.w3.org/2000/svg">{body}</svg>'
+
+
+_WALL = ('<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="#fff" stroke="#17233B" stroke-width="2"/>')
+
+
+def measure_picture() -> str:
+    body = _WALL.format(x=22, y=8, w=88, h=58) + '<rect x="34" y="28" width="18" height="38" fill="#E3E9FB" stroke="#17233B" stroke-width="1.5"/>'
+    body += ('<rect x="22" y="71" width="88" height="8" fill="#FFC928"/><path d="M22 71v8M33 71v4M44 71v4M55 71v4M66 71v4M77 71v4M88 71v4M99 71v4M110 71v8" '
+             'stroke="#17233B" stroke-width="1.2"/><rect x="9" y="8" width="8" height="58" fill="#FFC928"/>'
+             '<path d="M9 8h8M9 18h4M9 28h4M9 38h4M9 48h4M9 58h4M9 66h8" stroke="#17233B" stroke-width="1.2"/>')
+    return _picture(body, "A wall with a tape measure along two sides")
+
+
+def photo_picture() -> str:
+    body = _WALL.format(x=8, y=6, w=80, h=56) + ('<rect x="18" y="26" width="18" height="36" fill="none" stroke="#C8372A" stroke-width="2.5"/>'
+            '<rect x="48" y="18" width="28" height="20" fill="none" stroke="#C8372A" stroke-width="2.5"/>'
+            '<rect x="76" y="34" width="28" height="46" rx="4" fill="#17233B"/><rect x="79" y="39" width="22" height="33" fill="#E3E9FB"/>'
+            '<rect x="82" y="50" width="6" height="17" fill="none" stroke="#C8372A" stroke-width="1.6"/>'
+            '<rect x="91" y="44" width="8" height="7" fill="none" stroke="#C8372A" stroke-width="1.6"/><circle cx="90" cy="76" r="1.800" fill="#fff"/>')
+    return _picture(body, "A phone taking a photo of a wall, with boxes around a door and a window")
+
+
+def plan_picture() -> str:
+    body = ""
+    for i, x in enumerate((16, 66)):
+        body += (f'<rect x="{x}" y="6" width="38" height="72" fill="#fff" stroke="#17233B" stroke-width="2"/>'
+                 f'<rect x="{x}" y="6" width="{24 if i == 0 else 38}" height="{72 if i == 0 else 30}" fill="{"#CFE0FF" if i == 0 else "#FFE08A"}" stroke="#17233B" stroke-width="1.5"/>')
+    body += ('<rect x="66" y="36" width="38" height="16" fill="#CDEBD9" stroke="#17233B" stroke-width="1.5"/>'
+             '<path d="M40 0V84" stroke="#C8372A" stroke-width="1.800" stroke-dasharray="4 3"/>')
+    return _picture(body, "Two sheets with cutting lines")
+
+
+def type_picture() -> str:
+    body = _WALL.format(x=8, y=6, w=66, h=56) + '<rect x="18" y="26" width="16" height="36" fill="#E3E9FB" stroke="#17233B" stroke-width="1.500"/>'
+    for y, w in ((14, 36), (34, 28), (54, 32)):
+        body += (f'<rect x="{112 - w - 8}" y="{y}" width="{w + 8}" height="14" rx="2" fill="#fff" stroke="#17233B" stroke-width="1.500"/>'
+                 f'<path d="M{112 - w - 2} {y + 7}h{w - 12}" stroke="#2447C6" stroke-width="3"/>')
+    return _picture(body, "A wall beside boxes for typing sizes")
+
+
+def plain_picture() -> str:
+    return _picture(_WALL.format(x=16, y=8, w=88, h=66), "A plain wall")
+
+
+def good_photo() -> str:
+    """The whole wall inside the frame of the photo, with its 4 corners marked."""
+    body = ('<rect x="2" y="2" width="156" height="96" rx="3" fill="#DDE3EA"/><path d="M2 84H158V95q0 3 -3 3H5q-3 0 -3 -3Z" fill="#C3CAD3"/>'
+            '<rect x="24" y="14" width="112" height="70" fill="#fff" stroke="#17233B" stroke-width="1.800"/>'
+            '<rect x="38" y="38" width="20" height="46" fill="#E3E9FB" stroke="#17233B" stroke-width="1.200"/>'
+            '<rect x="78" y="30" width="36" height="24" fill="#E3E9FB" stroke="#17233B" stroke-width="1.200"/>')
+    body += "".join(f'<circle cx="{x}" cy="{y}" r="5" fill="#FFC928" stroke="#17233B" stroke-width="1.500"/>'
+                    for x, y in ((24, 14), (136, 14), (136, 84), (24, 84)))
+    return _picture(body, "A photo that shows the whole wall with its 4 corners", "0 0 160 100")

@@ -7,18 +7,21 @@ import math
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from PIL import Image, ImageOps, ImageStat
+import cv2
+import numpy as np
+from PIL import Image, ImageStat
 
 from core.llm import ai_ready, last_error
 from vision.cleanup import tidy
 from vision.llm import ask_llm
 
-_ALLOWED = {"door", "window", "ac", "switchboard", "rack", "beam", "other"}
-_NAMES = {"door": "a door", "window": "a window", "ac": "an AC", "switchboard": "a switchboard",
+_ALLOWED = {"door", "window", "mirror", "ac", "switchboard", "rack", "beam", "other"}
+_NAMES = {"door": "a door", "window": "a window", "mirror": "a mirror", "ac": "an AC", "switchboard": "a switchboard",
           "rack": "a rack or shelf", "beam": "a beam or ceiling design", "other": "something that needs no panel"}
+THIN = 1.0              # inches: the smallest height kept for a shelf
 _BOX_KEYS = ("box_2d", "bbox_2d", "bbox", "box", "bounding_box")
 # Other words that models use for the same things. The first match wins.
-_WORDS = (("ac", ("air con", "aircon", "a/c", "split unit")),
+_WORDS = (("mirror", ("mirror", "looking glass")), ("ac", ("air con", "aircon", "a/c", "split unit")),
           ("switchboard", ("switch", "socket", "outlet", "meter", "fuse", "breaker", "electric")),
           ("window", ("window", "ventilator")), ("door", ("door", "gate", "entrance")),
           ("beam", ("beam", "ceiling", "cornice", "bracket", "corbel", "rafter", "mould", "molding")),
@@ -29,15 +32,21 @@ where a flat sheet cannot lie on the wall, because something is there or sticks 
 Look along the whole TOP edge first, then the left and right edges, the bottom edge, and then the middle.
 Types:
 - door, window: include the full frame and any sill. A doorway or arch without a door is also a door.
+- mirror: a mirror fixed to the wall, with its full frame. If a glass surface shows the room, a ceiling, a fan or lights, \
+it is a mirror and not a window.
 - ac: air conditioner. switchboard: switches, sockets, meter or fuse boxes.
-- rack: shelves, cupboards and racks fixed to the wall.
+- rack: shelves, cupboards and racks fixed to the wall. Each shelf board is its own box, also a thin glass shelf that \
+looks like one thin line. Plants, bottles or pots standing in a row in the air always stand on a shelf, so find the \
+board under them. Shelves often hang one above the other, so look above and below every shelf for the next one. Box only \
+the board and its brackets, not the things standing on it.
 - beam: ceiling beams, wooden beam ends, brackets, false ceiling, cornice or any ceiling design that comes down over \
 the wall.
 - other: pillars, pipes, wall lights, vents, stairs, fireplaces, wall niches and anything else fixed to the wall.
 Give each separate item its own box: five beam ends are five boxes, three windows are three boxes. Make each box tight \
 around the part that covers the wall, and let it touch the photo edge if the item does.
-Do not include tiles, bricks, paint or patterns of the wall itself, shadows, reflections, people, or loose furniture.
-Return JSON only: an array of objects with exactly "type" (door/window/ac/switchboard/rack/beam/other), \
+Do not include tiles, bricks, paint or patterns of the wall itself, shadows, people, loose furniture, or \
+anything you see inside a mirror.
+Return JSON only: an array of objects with exactly "type" (door/window/mirror/ac/switchboard/rack/beam/other), \
 "confidence" (0 to 1), "shape" (rectangle/arch/round/sloping) and "box_2d" ([ymin, xmin, ymax, xmax], from 0 to 1000 \
 of the full image, origin at top-left). Do not estimate inches. If nothing is there, return []."""
 
@@ -95,7 +104,8 @@ def _read_boxes(items: list, width: int, height: int) -> list[tuple[dict, list[f
             values = [float(v) for v in box]
         except (TypeError, ValueError):
             continue
-        if all(math.isfinite(v) for v in values) and values[2] > values[0] and values[3] > values[1]:
+        if all(math.isfinite(v) for v in values) and values[2] >= values[0] and values[3] >= values[1] \
+                and (values[2] > values[0] or values[3] > values[1]):          # a thin shelf can be a plain line
             read.append((item, values))
     if not read:
         return []
@@ -122,6 +132,15 @@ def _location_label(box: list[float]) -> str:
     return f"{vertical} {horizontal}"
 
 
+def _same_board(a: dict, b: dict) -> bool:
+    """Two looks at one thin shelf can miss each other by an inch, so compare their middles."""
+    if a["type"] != b["type"] or max(a["height"], b["height"]) > 5:
+        return False
+    across = min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"])
+    apart = abs(a["y"] + a["height"] / 2 - b["y"] - b["height"] / 2)
+    return apart < 3 and across >= 0.5 * min(a["width"], b["width"])
+
+
 def _collect(boxes: list[tuple[dict, list[float]]], wall_w: float, wall_h: float, candidates: list[dict],
              questions: list[str]) -> None:
     """Turn each box into inches and add it if it is new."""
@@ -132,11 +151,22 @@ def _collect(boxes: list[tuple[dict, list[float]]], wall_w: float, wall_h: float
         y = round((wall_h - ymax / 1000 * wall_h) * 2) / 2
         w = min(round((xmax - xmin) / 1000 * wall_w * 2) / 2, wall_w - x)
         h = min(round((ymax - ymin) / 1000 * wall_h * 2) / 2, wall_h - y)
+        if kind == "rack":                                      # a thin glass shelf must not be rounded away
+            w, h = max(w, THIN), max(h, THIN)
+            x, y = min(x, wall_w - w), min(y, wall_h - h)
         if w < 0.5 or h < 0.5:
             continue
         new = {"type": kind, "x": x, "y": y, "width": w, "height": h, "confidence": confidence, "_box": box}
+        if kind in ("mirror", "window", "door", "rack"):        # things seen in the glass or inside the frame
+            inside = [c for c in candidates if c["type"] != kind and x <= c["x"] + 1 and y <= c["y"] + 1
+                      and x + w >= c["x"] + c["width"] - 1 and y + h >= c["y"] + c["height"] - 1]
+            if inside and w * h < 0.85 * wall_w * wall_h:
+                candidates[:] = [c for c in candidates if c not in inside]
         known = False
         for old in candidates:
+            if _same_board(new, old):
+                known = True
+                break
             both = (max(0, min(x + w, old["x"] + old["width"]) - max(x, old["x"]))
                     * max(0, min(y + h, old["y"] + old["height"]) - max(y, old["y"])))
             area, old_area = w * h, old["width"] * old["height"]
@@ -179,10 +209,40 @@ def _parts(shape: float) -> list[tuple[float, float]]:
     return [(i * size * 0.7, min(1.0, i * size * 0.7 + size)) for i in range(count)]
 
 
-def _look_closer(photo: Image.Image, part: tuple[float, float], found: list[dict]) -> list[tuple[dict, list[float]]]:
+def _clearer(photo: Image.Image) -> Image.Image:
+    """Brighten the dark parts of a photo without washing out the lamps."""
+    if ImageStat.Stat(photo.convert("L")).mean[0] >= 110:
+        return photo
+    lab = cv2.cvtColor(np.asarray(photo), cv2.COLOR_RGB2LAB)
+    lab[..., 0] = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8)).apply(lab[..., 0])
+    return Image.fromarray(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB))
+
+
+def _shelf_strips(found: list[dict]) -> list[tuple[float, float]]:
+    """Upright strips of the photo around the shelves that were found. Shelves usually hang above each other."""
+    strips: list[list[float]] = []
+    for c in sorted((c for c in found if c["type"] == "rack"), key=lambda c: c["_box"][1]):
+        left, right = c["_box"][1] / 1000, c["_box"][3] / 1000
+        room = max(0.05, 0.25 * (right - left))
+        left, right = max(0.0, left - room), min(1.0, right + room)
+        if strips and left < strips[-1][1]:
+            strips[-1][1] = max(right, strips[-1][1])
+        else:
+            strips.append([left, right])
+    return [(a, b) for a, b in strips if b - a <= 0.6][:3]
+
+
+SHELVES = ("\nAt least one shelf is on this part of the wall. Go down the photo slowly from the top to the bottom and find every "
+           "other shelf board above or below it, also thin glass ones that look like a single line.")
+
+
+def _look_closer(photo: Image.Image, part: tuple[float, float], found: list[dict], hint: str = "") -> list[tuple[dict, list[float]]]:
     """Ask for missed items in one zoomed-in part. Returns boxes measured on the whole photo."""
     left, right = part
     crop = photo.crop((round(left * photo.width), 0, round(right * photo.width), photo.height))
+    if max(crop.size) < 1200:                                   # thin lines are easier to see when enlarged
+        bigger = min(3.0, 1200 / max(crop.size))
+        crop = crop.resize((round(crop.width * bigger), round(crop.height * bigger)), Image.Resampling.LANCZOS)
     here = []
     for c in found:
         y0, x0, y1, x1 = c["_box"]
@@ -192,7 +252,7 @@ def _look_closer(photo: Image.Image, part: tuple[float, float], found: list[dict
     reply = _parse_reply(ask_llm(
         PROMPT + "\n\nThis photo is a zoomed-in part of the wall. These were already found: " + json.dumps(here)
         + "\nCheck it again, above all the top edge, the corners and small things such as sockets. Return ONLY items that "
-        "are missing from this list, in the same JSON format, or [] if nothing is missing.", _jpeg(crop)))
+        "are missing from this list, in the same JSON format, or [] if nothing is missing." + hint, _jpeg(crop)))
     whole = []
     for item, (y0, x0, y1, x1) in _read_boxes(reply or [], *crop.size):
         # A box that ends at the cut between two parts shows only half of the object.
@@ -209,9 +269,7 @@ def detect_openings(straight_image: Image.Image, wall: dict) -> dict:
     if wall_w <= 0 or wall_h <= 0:
         return {"openings": [], "questions": ["Enter a wall width and height above zero."]}
 
-    photo = straight_image.convert("RGB")
-    if ImageStat.Stat(photo.convert("L")).mean[0] < 75:         # a dark photo is easier to read when brightened
-        photo = ImageOps.autocontrast(photo, cutoff=1)
+    photo = _clearer(straight_image.convert("RGB"))
     image_bytes = _jpeg(photo)
     parsed = _parse_reply(ask_llm(PROMPT, image_bytes))
     if parsed is None:
@@ -236,6 +294,13 @@ def detect_openings(straight_image: Image.Image, wall: dict) -> dict:
     with ThreadPoolExecutor(max_workers=len(parts)) as pool:
         for extra in pool.map(lambda part: _look_closer(photo, part, first), parts):
             _collect(extra, wall_w, wall_h, candidates, questions)
+
+    # Third look, only where there is a shelf: the ones above and below it are the easiest to miss.
+    strips, so_far = _shelf_strips(candidates), list(candidates)
+    if strips:
+        with ThreadPoolExecutor(max_workers=len(strips)) as pool:
+            for extra in pool.map(lambda part: _look_closer(photo, part, so_far, SHELVES), strips):
+                _collect(extra, wall_w, wall_h, candidates, questions)
 
     questions += tidy(candidates, wall_w, wall_h)
     openings = [{"id": f"O{index}", **{k: c[k] for k in ("type", "x", "y", "width", "height", "confidence")},

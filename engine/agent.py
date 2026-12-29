@@ -40,7 +40,7 @@ def _summary(number: int, plan: dict) -> dict:
 def _code_reason(plan: dict) -> str:
     saved = plan["rough_sheets"] - plan["sheets_needed"]
     first = f"This plan needs {plan['sheets_needed']} sheet(s), the fewest of all the plans we checked"
-    first += f", and saves {saved} compared with the rough method." if saved > 0 else "."
+    first += f", and saves {saved} compared with covering the wall with full sheets." if saved > 0 else "."
     return first + f" It uses {len(plan['pieces'])} pieces, which keeps cutting and joints as simple as possible."
 
 

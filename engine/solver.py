@@ -20,7 +20,7 @@ UNIT = 10000                 # whole-number units in one inch
 NARROW = 2 * UNIT            # strips thinner than 2 inches are hard to cut and fix
 MIN_SPLIT = 4 * UNIT         # never create a smaller piece when splitting to save a sheet
 TIME_LIMIT = 4.0             # safety stop, in seconds
-OPENING_TYPES = ("door", "window", "ac", "switchboard", "rack", "beam", "other")
+OPENING_TYPES = ("door", "window", "mirror", "ac", "switchboard", "rack", "beam", "other")
 CHECK_GAP_TYPES = {"ac": "AC", "switchboard": "switchboard"}
 
 # name -> (groups of wall splits it may use, what it cares about most)
@@ -428,9 +428,9 @@ def solve(wall: dict, openings: list, sheet: dict, rules: dict | None = None,
     if not pieces:
         notes.append("The openings cover the whole wall, so no sheet is needed.")
     elif needed == rough:
-        notes.append("This wall gives no sheet saving over the rough method, because sheets are sold whole.")
+        notes.append("This wall gives no sheet saving over covering it with full sheets, because sheets are sold whole.")
     elif needed > rough:
-        notes.append("This plan needs more sheets than the rough method, because of the gaps lost to the blade. "
+        notes.append("This plan needs more sheets than covering the wall with full sheets, because of the gaps lost to the blade. "
                      "Covering the wall with full sheets is better here.")
     if best["narrow"]:
         notes.append(f"{best['narrow']} piece(s) are thinner than 2 inches. Cut them slowly and carefully.")

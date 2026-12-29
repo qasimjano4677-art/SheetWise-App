@@ -8,7 +8,7 @@ from .search import _terms, notes_version, search
 from .llm import ask_llm
 from core.llm import has_hindi_script
 
-OPENING_TYPES = ["door", "window", "ac", "switchboard", "rack", "beam", "other"]
+OPENING_TYPES = ["door", "window", "mirror", "ac", "switchboard", "rack", "beam", "other"]
 TOPICS = [
     "panel sheet rotation permission and pattern direction",
     "required edge gaps and expansion clearances for wall panels",
@@ -29,7 +29,7 @@ def _number_in_source(value: object, text: str) -> bool:
 
 
 _KIND_WORDS = {"door": ("door",), "window": ("window",), "ac": ("air condition",),
-               "switchboard": ("switchboard", "electrical board"), "rack": ("rack", "shel"), "beam": (), "other": ()}
+               "switchboard": ("switchboard", "electrical board"), "rack": ("rack", "shel"), "beam": (), "mirror": (), "other": ()}
 
 
 def _clearance_in_source(kind: str, value: object, unit: str, text: str) -> bool:

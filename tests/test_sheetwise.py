@@ -230,14 +230,70 @@ def test_no_fractions_are_shown_anywhere(monkeypatch):
     assert guide(monkeypatch, "Mark it at 24 1/8 inches.")[0] == "Mark it at 24.125 inches."
 
 
-def test_openings_must_be_added_before_a_plan():
+def page(step, **state):
+    """The app at one step, with prepared choices."""
     from streamlit.testing.v1 import AppTest
-    app = AppTest.from_file("../app.py", default_timeout=60).run()
-    app.radio(key="how").set_value("Type the sizes").run()
-    plan_button = lambda: next(b for b in app.button if b.label == "Make my cutting plan")
-    assert plan_button().disabled
-    app.checkbox(key="plain_wall").check().run()
-    assert not plan_button().disabled and not app.exception
+    app = AppTest.from_file("../app.py", default_timeout=90)
+    for name, value in {"step": step, **state}.items():
+        app.session_state[name] = value
+    return app.run()
+
+
+THINGS = [{**{k: o[k] for k in ("type", "x", "y", "width", "height")}, "id": n, "confidence": 1.0, "edited": True}
+          for n, o in enumerate(OPENINGS, start=100)]
+
+
+def test_things_must_be_added_before_a_plan():
+    app = page(4, how="typed")
+    assert app.session_state["step"] == 3                   # the plan cannot be opened yet
+    assert not [b for b in app.button if b.key == "nav_next"]
+    app.button(key="add_typed_door").click().run()
+    assert app.session_state["items_typed"][0]["height"] == 84 and not app.button(key="nav_next").disabled
+    item_id = app.session_state["items_typed"][0]["id"]
+    app.number_input(key=f"it_{item_id}_x").set_value(100.0).run()          # 100 + 36 is past the edge of a 120 in wall
+    assert app.button(key="nav_next").disabled and app.error
+    app.number_input(key=f"it_{item_id}_x").set_value(0.0).run()
+    app.button(key="nav_next").click().run()
+    assert app.session_state["step"] == 4 and "result" in app.session_state and not app.exception
+
+
+def test_plain_wall_from_the_first_page():
+    app = page(0)
+    app.button(key="start").click().run()
+    app.number_input(key="wall_w_ft").set_value(12).run()
+    app.button(key="nav_next").click().run()
+    app.radio(key="material").set_value("I am not sure").run()
+    app.radio(key="sheet_size").set_value("4 × 10 ft").run()
+    app.button(key="nav_next").click().run()
+    app.button(key="way_plain_go").click().run()
+    app.button(key="nav_next").click().run()
+    plan = app.session_state["result"]["plan"]["best"]
+    assert not app.exception and plan["sheets_needed"] == 3
+    assert (plan["wall"]["width"], plan["sheet"]["height"], plan["sheet"]["material"]) == (144, 120, "PVC or WPC")
+    app.button(key="tape_go_1").click().run()
+    assert app.number_input(key="wall_w_ft").value == 12         # nothing is forgotten between steps
+    app.number_input(key="wall_w_ft").set_value(10).run()
+    assert app.button(key="tape_go_4").disabled                  # a new wall size must be confirmed again
+
+
+def test_tapping_the_photo(monkeypatch):
+    import vision.items
+    import vision.ui
+    state = type("State", (dict,), {"__getattr__": dict.__getitem__, "__setattr__": dict.__setitem__})()
+    monkeypatch.setattr(vision.ui.st, "session_state", state)
+    vision.items.load("photo", [{"type": "mirror", "x": 0, "y": 0, "width": 80, "height": 80}, {"type": "ac", "x": 30, "y": 60, "width": 20, "height": 10}])
+    vision.ui.tapped(40, 65, WALL)
+    assert vision.items.picked("photo")["type"] == "ac"          # the smaller one on top
+    vision.ui.tapped(110, 90, WALL)
+    assert vision.items.picked("photo") is None
+    vision.ui._start_adding("rack")
+    vision.ui.tapped(118, 30.2, WALL)
+    vision.ui.tapped(90, 30.4, WALL)
+    shelf = vision.items.items("photo")[-1]
+    assert (shelf["type"], shelf["x"], shelf["width"], shelf["height"]) == ("rack", 90, 28, 1) and "vision_adding" not in state
+    # A corrected wall size moves only the sizes that came from the photo.
+    vision.items.follow_wall("photo", (120, 96), (240, 96))
+    assert [c["width"] for c in vision.items.items("photo")] == [160, 40, 28]
 
 
 def test_screen_drawings_match_the_plan():
@@ -257,26 +313,25 @@ def test_screen_drawings_match_the_plan():
 
 def test_whole_app_in_both_languages():
     import re
-    import pandas as pd
-    from streamlit.testing.v1 import AppTest
-    app = AppTest.from_file("../app.py", default_timeout=90)
-    app.session_state["typed_rows"] = pd.DataFrame([{k: o[k] for k in ("type", "x", "y", "width", "height")} for o in OPENINGS])
-    app.session_state["how"] = "Type the sizes"
-    app.run()
-    app.selectbox(key="blade").set_value("0.0625 in (thin blade)").run()
-    app.button(key="make_plan").click().run()
-    assert not app.exception
-    assert app.session_state["result"]["plan"]["best"]["sheets_needed"] == 2 and app.session_state["tape_done"] == 3
-
-    # The switch keeps the choices, the openings and the plan, and leaves no English label behind.
-    app.radio(key="lang").set_value("ur").run()
-    assert not app.exception
-    assert app.session_state["tape_done"] == 3
-    assert app.session_state["how_ur"] == "Type the sizes" and app.session_state["ask_language_ur"] == "اردو"
-    assert app.session_state["blade_ur"] == "0.0625 in (thin blade)"
     arabic = re.compile(r"[\u0600-\u06ff]")
-    widgets = [*app.button, *app.selectbox, *app.number_input, *app.checkbox, *app.tabs, *app.expander]
-    assert len(widgets) > 10 and not [w.label for w in widgets if not arabic.search(w.label)]
+
+    def english_left(app):
+        widgets = [*app.button, *app.selectbox, *app.number_input, *app.checkbox, *app.tabs, *app.expander]
+        assert len(widgets) > 5
+        return [w.label for w in widgets if not arabic.search(w.label)]
+    app = page(3, how="typed", items_typed=[dict(c) for c in THINGS], picked_typed=100, blade="0.0625 in (thin blade)")
+    app.button(key="nav_next").click().run()
+    assert not app.exception and app.session_state["result"]["plan"]["best"]["sheets_needed"] == 2
+    app.button(key="piece_next").click().run()
+    assert app.session_state["piece_at"] == 1
+
+    # The switch keeps the choices, the things and the plan, and leaves no English label behind.
+    app.radio(key="lang").set_value("ur").run()
+    assert app.session_state["step"] == 4 and app.session_state["ask_language_ur"] == "اردو"
+    assert app.session_state["blade_ur"] == "0.0625 in (thin blade)" and not english_left(app)
+    for step in (3, 2, 1):
+        app = page(step, lang="ur", how="typed", items_typed=[dict(c) for c in THINGS], picked_typed=100)
+        assert not app.exception and not english_left(app), step
 
 
 def test_every_text_is_translated():
@@ -289,12 +344,29 @@ def test_every_text_is_translated():
     for english, urdu in URDU.items():
         assert names(english) == names(urdu), english
     missing = []
-    for path in ("app.py", "ui/theme.py", "ui/drawings.py", "vision/ui.py", "output/ui.py", "rag/ui.py"):
+    for path in ("app.py", "ui/theme.py", "ui/drawings.py", "vision/ui.py", "vision/items.py", "output/ui.py", "rag/ui.py"):
         for node in ast.walk(ast.parse(Path(path).read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "t" and node.args:
                 if isinstance(node.args[0], ast.Constant) and node.args[0].value not in URDU:
                     missing.append(node.args[0].value)
-    assert not missing
+    # Texts that are kept in lists and translated later.
+    import engine.solver
+    from ui.drawings import SHORT
+    from ui.lang import _QUESTION, _THING
+    from ui.theme import STEPS
+    tree = ast.parse(Path("app.py").read_text(encoding="utf-8"))
+    lists = {n.targets[0].id: n.value for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)}
+    texts = [c.value for name in ("MATERIALS", "SHEET_SIZES", "BLADES") for c in ast.walk(lists[name])
+             if isinstance(c, ast.Constant) and isinstance(c.value, str)]
+    texts += [c.value for row in lists["WAYS"].values for c in row.elts[1:]] + list(SHORT.values()) + STEPS
+    calls = [n for path in ("app.py", "ui/theme.py") for n in ast.walk(ast.parse(Path(path).read_text(encoding="utf-8")))
+             if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "title"]
+    texts += [c.value for call in calls for c in call.args if isinstance(c, ast.Constant)]
+    assert not missing and not [text for text in texts if text not in URDU]
+    # Every part of the app knows the same kinds of things.
+    kinds = set(engine.solver.OPENING_TYPES)
+    assert kinds == set(SHORT) == set(rag.agent.OPENING_TYPES) == vision.agent._ALLOWED == set(vision.agent._NAMES)
+    assert kinds <= set(_THING) and set(vision.agent._NAMES.values()) == set(_QUESTION)
 
 
 def test_notes_from_the_engine_have_urdu(monkeypatch):
@@ -376,13 +448,38 @@ def test_wrong_sizes_and_bad_photos_are_reported_in_both_languages(monkeypatch):
 
 
 def test_beams_become_one_strip():
-    import pandas as pd
-    from vision.ui import beams_joined
-    rows = pd.DataFrame([{"type": "door", "x": 0, "y": 0, "width": 36, "height": 84},
-                         {"type": "beam", "x": 5, "y": 87, "width": 9, "height": 9}, {"type": "beam", "x": 80, "y": 86, "width": 9, "height": 10}])
-    joined = beams_joined(rows, 120, 96)
-    assert joined.iloc[-1].tolist() == ["beam", 0, 86, 120, 10] and len(joined) == 2
-    assert beams_joined(rows.iloc[:2], 120, 96) is None
+    from vision.items import beams_joined
+    boxes = [{"type": "door", "x": 0, "y": 0, "width": 36, "height": 84},
+             {"type": "beam", "x": 5, "y": 87, "width": 9, "height": 9}, {"type": "beam", "x": 80, "y": 86, "width": 9, "height": 10}]
+    joined = beams_joined(boxes, 120, 96)
+    assert [joined[-1][k] for k in ("type", "x", "y", "width", "height")] == ["beam", 0, 86, 120, 10] and len(joined) == 2
+    assert beams_joined(boxes[:2], 120, 96) is None
+
+
+def test_shelves_and_mirrors_of_the_salon_wall(monkeypatch):
+    """A real wall: the mirror was called a window, and the thin glass shelf below the first one was missed."""
+    asked = []
+    first = [item("wall mirror", 200, 15, 1000, 822), item("rack", 608, 845, 648, 998), item("ac", 5, 420, 248, 772)]
+
+    def reply(prompt, *a):
+        asked.append(prompt)
+        if vision.agent.SHELVES in prompt:                  # the strip starts at 0.795 of the wall
+            return json.dumps([item("glass shelf", 850, 190, 850, 850)])        # as thin as a line
+        return "[]" if "zoomed-in" in prompt else json.dumps(first)
+    monkeypatch.setattr(vision.agent, "ask_llm", reply)
+    found = vision.agent.detect_openings(Image.new("RGB", (1500, 630), "white"), {"width": 228, "height": 96})["openings"]
+    assert [o["type"] for o in found] == ["mirror", "rack", "ac", "rack"]
+    assert found[-1]["height"] == 1 and abs(found[-1]["y"] - 14) <= 1 and found[-1]["x"] > 185
+    # Without a shelf there is no extra question to the AI, and one shelf seen twice stays one shelf.
+    asked.clear()
+    first[1:2] = []
+    vision.agent.detect_openings(Image.new("RGB", (1500, 630), "white"), {"width": 228, "height": 96})
+    assert not [p for p in asked if vision.agent.SHELVES in p]
+    twice = detect(monkeypatch, [item("rack", 600, 100, 606, 400)], [[item("rack", 612, 170, 620, 680)]])["openings"]
+    assert len(twice) == 1
+    # Things seen inside a mirror are not on the wall.
+    inside = detect(monkeypatch, [item("window", 400, 200, 600, 400), item("mirror", 200, 100, 900, 700)])["openings"]
+    assert [o["type"] for o in inside] == ["mirror"]
 
 
 def test_rules_in_urdu_keep_their_numbers(monkeypatch):

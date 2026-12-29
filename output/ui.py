@@ -10,7 +10,7 @@ import streamlit as st
 
 from core.llm import last_error, transcribe, voice_ready
 from core.units import inches
-from ui.drawings import cutting_map
+from ui.drawings import cutting_map, one_piece, show
 from ui.lang import choice_key, message, size as feet, t, urdu
 
 from .agent import ask_guide, get_steps
@@ -55,7 +55,6 @@ def _show(text: str) -> None:
 @st.fragment        # only this box reruns when someone asks, so the answer comes faster
 def render_ask(plan: dict, rules: dict | None, find_notes: Callable[[str], list[dict]] | None = None) -> None:
     """Ask by typing or by voice about the plan, the steps or the material."""
-    st.subheader(t("Ask about your plan"), anchor=False)
     voice = voice_ready()
     st.caption(t("Type your question, or press the microphone and speak in Urdu or English. You can ask about any step, "
                  "size, piece or installation rule.") if voice else
@@ -124,7 +123,7 @@ def _result(plan: dict, reason: str) -> None:
     st.html(
         f'<div class="sw-result"><div><p class="big">{buy}</p>'
         f'<p class="why">{html.escape(size)}{"۔" if urdu() else "."} {told} {html.escape(reason)}</p></div>'
-        f'<div class="sw-vs"><div><p><b>{t("Rough method")}</b><br><small>{line(rough, rough_waste)}</small></p>'
+        f'<div class="sw-vs"><div><p><b>{t("Without a plan")}</b><br><small>{line(rough, rough_waste)}</small></p>'
         f'{_pile(rough, 100 - rough_waste, "#C4CBD6")}</div>'
         f'<div><p><b>SheetWise</b><br><small>{line(sheets, waste)}</small></p>'
         f'{_pile(sheets, 100 - waste, "#FFC928", max(0, saved))}</div></div></div>')
@@ -137,35 +136,65 @@ def _step_list(plan: dict, steps: list[str], urdu: bool) -> None:
     st.html(f'<ol class="sw-steps" {"dir=rtl lang=ur" if urdu else "dir=ltr"}>{items}</ol>')
 
 
-def render_output(plan: dict, rules: dict | None, reason: str = "", result_place=None) -> None:
-    """Render the result, warnings, PDF download, cutting map, cut list and steps."""
-    with result_place or st.container():
+@st.fragment        # only this part reruns when the user moves to the next piece
+def _one_by_one(plan: dict, steps: list[str], urdu_steps: bool) -> None:
+    """Follow the plan one piece at a time, for use beside the saw."""
+    state, pieces = st.session_state, plan["pieces"]
+    plan_id = json.dumps(plan, sort_keys=True)
+    if state.get("piece_plan") != plan_id:
+        state.piece_plan, state.piece_at = plan_id, 0
+    at = min(state.piece_at, len(pieces) - 1)
+
+    def move(by: int) -> None:
+        state.piece_at = at + by
+    piece = pieces[at]
+    color = PALETTE[at % len(PALETTE)]
+    st.html(f'<div class="sw-now"><b style="background:{color}">{html.escape(str(piece["id"]))}</b><div><p class="sw-cap">'
+            f'{t("Piece {n} of {total}", n=at + 1, total=len(pieces))}</p><p {"dir=rtl lang=ur" if urdu_steps else "dir=ltr"}>'
+            f'{html.escape(steps[at])}</p></div></div>')
+    with st.container(horizontal=True, horizontal_alignment="distribute", key="piece_nav"):
+        st.button(t("Previous piece"), key="piece_back", on_click=move, args=(-1,), disabled=at == 0)
+        st.button(t("Next piece"), key="piece_next", on_click=move, args=(1,), disabled=at == len(pieces) - 1, type="primary")
+    show(one_piece(plan, piece))
+
+
+def render_output(plan: dict, rules: dict | None, reason: str = "", before_map: Callable[[], None] | None = None,
+                  more_tabs: list[tuple[str, Callable[[], None]]] = ()) -> None:
+    """The result, warnings and PDF button, then the map, the steps and the cut list in tabs."""
+    pieces = plan.get("pieces")
+    with st.container(key="panel_plan"):
         _result(plan, reason)
+        if pieces:
+            plan_json, rules_json = json.dumps(plan, sort_keys=True), json.dumps(rules, sort_keys=True)
+            steps_en, steps_ur = get_steps(plan, rules, "en"), get_steps(plan, rules, "ur")
+            with st.spinner(t("Making the PDF...")):
+                pdf = _pdf(plan_json, rules_json, steps_en, steps_ur)
+            st.download_button(t("Download PDF"), data=pdf, key="download_pdf",
+                               file_name="sheetwise_cutting_plan.pdf", mime="application/pdf", type="primary",
+                               on_click="ignore", icon=":material/download:")
     notes = list(dict.fromkeys(list((rules or {}).get("warnings", []) or []) + list(plan.get("notes", []) or [])))
     if notes:
         st.html('<div class="sw-warn"><p>' + t("Check before cutting") + '</p><ul>'
                 + "".join(f"<li>{html.escape(message(str(n)))}</li>" for n in notes) + "</ul></div>")
-    if not plan.get("pieces"):
+    if not pieces:
         return
-
-    plan_json, rules_json = json.dumps(plan, sort_keys=True), json.dumps(rules, sort_keys=True)
-    steps_en, steps_ur = get_steps(plan, rules, "en"), get_steps(plan, rules, "ur")
-    with st.spinner(t("Making the PDF...")):
-        pdf = _pdf(plan_json, rules_json, steps_en, steps_ur)
-    st.download_button(t("Download PDF"), data=pdf, key="download_pdf",
-                       file_name="sheetwise_cutting_plan.pdf", mime="application/pdf", type="primary",
-                       on_click="ignore", icon=":material/download:")
-
-    tabs = st.tabs([t("Cutting map"), t("Cut list"), t("Steps")])
+    tabs = st.tabs([t("Cutting map"), t("Cut piece by piece"), t("Cut list"), *(name for name, _ in more_tabs)])
     with tabs[0]:
+        if before_map:
+            before_map()
         cutting_map(plan)
         st.caption(t("All sizes are in inches. The numbers along a sheet's edges show where each piece starts. Striped red "
                      "areas need no sheet, and striped grey areas are leftover."))
     with tabs[1]:
-        st.dataframe(_cut_rows(plan), width="stretch", hide_index=True)
-        st.caption(t("{n} pieces. All sizes are in inches.", n=len(plan["pieces"])))
-    with tabs[2]:
-        st.markdown(t("**Measure again before you cut.** 17.25 in means 17 and a quarter inches (17 inches and 2 soot). If a "
-                      "step is not clear, ask below."))
+        st.markdown(t("**Measure again before you cut.** 17.25 in means 17 and a quarter inches (17 inches and 2 soot)."))
         language = st.radio(t("Language"), ["English", "اردو"], horizontal=True, key="output_steps_language")
-        _step_list(plan, steps_en if language == "English" else steps_ur, language != "English")
+        steps, in_urdu = (steps_en, False) if language == "English" else (steps_ur, True)
+        _one_by_one(plan, steps, in_urdu)
+        with st.expander(t("All steps in one list")):
+            _step_list(plan, steps, in_urdu)
+    with tabs[2]:
+        st.dataframe(_cut_rows(plan), width="stretch", hide_index=True)
+        st.caption(t("{n} pieces. All sizes are in inches.", n=len(pieces)))
+    for tab, (_, draw) in zip(tabs[3:], more_tabs):
+        with tab:
+            draw()

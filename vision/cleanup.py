@@ -10,8 +10,8 @@ from statistics import median
 # How different two sizes may be and still count as "the same": (share of the size, inches).
 # Things that stick out also show their side in a photo, so they vary more.
 _SAME = {"beam": (0.6, 3.0), "ac": (0.15, 3.0), "rack": (0.12, 3.0), "switchboard": (0.2, 1.5),
-         "window": (0.07, 2.5), "door": (0.07, 2.5), "other": (0.1, 2.0)}
-_NAMES = {"beam": "beams", "ac": "ACs", "rack": "shelves", "switchboard": "switchboards", "window": "windows",
+         "window": (0.07, 2.5), "mirror": (0.07, 2.5), "door": (0.07, 2.5), "other": (0.1, 2.0)}
+_NAMES = {"beam": "beams", "ac": "ACs", "rack": "shelves", "switchboard": "switchboards", "window": "windows", "mirror": "mirrors",
           "door": "doors", "other": "items"}
 EDGE = 2.0              # inches: the thinnest strip worth cutting
 DOOR_HEIGHTS = (70, 110)
